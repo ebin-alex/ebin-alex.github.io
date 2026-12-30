@@ -151,13 +151,29 @@ its rectangle (`.rack` itself is transparent).
 
 ## Deploy
 
-Static files — any of these work:
+**Live at https://ebin-alex.github.io/** — GitHub Pages, public repo
+`ebin-alex/ebin-alex.github.io`, branch `main`, root source. Free hosting,
+free HTTPS, ~1 min rebuild after each push.
 
-- **Cloudflare Pages / Netlify / GitHub Pages**: publish this directory as-is
-  (no build command, output directory `.`). For GitHub Pages, add an empty
-  `.nojekyll` if you want `_`-prefixed files (there aren't any yet).
+Update the live site:
+
+```bash
+git add -A && git commit -m "what changed" && git push
+```
+
+Moving to a real domain later (e.g. ebinalex.tech): point the domain's DNS at
+GitHub Pages — one `A` record each for `185.199.108.153`, `185.199.109.153`,
+`185.199.110.153`, `185.199.111.153` (or a single `CNAME` to
+`ebin-alex.github.io` on a subdomain) — then add the domain under
+Settings → Pages. Also update the canonical/`og:url`/`twitter:url` tags
+(currently `https://ebin-alex.github.io/…`).
+
+It also works anywhere static files are served:
+
+- **Cloudflare Pages / Netlify**: publish this directory as-is (no build
+  command, output directory `.`).
 - **Your own nginx**: point `root` at this directory; one location block, done.
-- `ebinalex.tech/` → hub, `/work/` → work page, `/resume.pdf` → downloadable resume, `/writing/` → writing.
+- `index.html` → hub, `/work/` → work page, `/resume.pdf` → downloadable resume, `/writing/` → writing.
 
 `assets/og.png` is a 1200×630 screenshot of the live page. To regenerate:
 
