@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>writing — ebin.alex</title>
+  <meta name="description" content="Notes from the night shift — writing by Ebin Alex on Linux fleets, automation, and local AI.">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#040806">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <style>
+    :root {
+      --bg: #040806; --led: #3ddc84; --hot: #c9ffe0; --mid: #5fb98c; --dim: #3f8a6a;
+      --text: #8fb5a1; --key: #67977f;
+      --mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh;
+      background: radial-gradient(56% 42% at 50% 0%, #0a1c13 0%, rgba(10, 28, 19, 0) 70%), var(--bg);
+      color: var(--text); font-family: var(--mono); font-size: 13px; line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    ::selection { background: rgba(61, 220, 132, 0.28); color: #eafff3; }
+    a { color: var(--mid); text-decoration: none; border-bottom: 1px solid transparent; }
+    a:hover, a:focus-visible { color: var(--hot); border-bottom-color: currentColor; }
+    :focus-visible { outline: 1px dashed var(--led); outline-offset: 4px; }
+    .wrap { max-width: 680px; margin: 0 auto; padding: 28px 20px 64px; }
+    nav { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--dim); }
+    nav a { color: var(--dim); }
+    nav a:hover { color: var(--hot); }
+    main { margin-top: clamp(48px, 12vh, 110px); }
+    .kicker { color: var(--led); font-size: 12px; letter-spacing: 0.08em; }
+    h1 { color: var(--hot); font-size: clamp(22px, 4.4vw, 30px); font-weight: 500; letter-spacing: -0.01em; margin: 6px 0 4px; }
+    .sub { color: var(--key); margin: 0 0 44px; }
+    h2 { color: var(--key); font-size: 11px; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; margin: 0 0 14px; }
+    ol { list-style: none; margin: 0 0 44px; padding: 0; }
+    li { display: flex; gap: 14px; padding: 10px 0; border-bottom: 1px solid rgba(61, 220, 132, 0.1); }
+    .tag { flex: 0 0 auto; color: #7a5a10; font-size: 11px; letter-spacing: 0.06em; padding-top: 2px; }
+    li p { margin: 0; color: #b4d6c3; }
+    .note { color: var(--key); font-size: 12px; }
+    footer { margin-top: 56px; font-size: 11px; color: var(--key); border-top: 1px solid rgba(61, 220, 132, 0.1); padding-top: 14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav aria-label="Site">
+      <a href="../">← ebin.alex</a>
+      <a href="https://github.com/ebin-alex" rel="me noopener">github</a>
+    </nav>
+    <main>
+      <div class="kicker">~/writing</div>
+      <h1>notes from the night shift</h1>
+      <p class="sub">postmortems, fleet stories, and things that broke at 2 AM — by Ebin Alex.</p>
+
+      <h2>queue — nothing published yet</h2>
+      <ol>
+        <li><span class="tag">[draft]</span><p>leaving hashroot: what a 2,000-server fleet taught me</p></li>
+        <li><span class="tag">[draft]</span><p>i run 2,000 servers and still grep logs by hand — so i built logwise</p></li>
+        <li><span class="tag">[draft]</span><p>local LLMs at 2 AM: triaging logs without shipping them to a cloud</p></li>
+        <li><span class="tag">[draft]</span><p>how i job-hunted with a python pipeline and didn't get blacklisted</p></li>
+      </ol>
+
+      <p class="note">The first post lands here soon. RSS will appear once there is something to syndicate.</p>
+    </main>
+    <footer>
+      <a href="../">ebin.alex</a> · <a href="../work/">work</a> · <a href="mailto:ebin@ebinalex.tech">ebin [at] ebinalex.tech</a>
+    </footer>
+  </div>
+</body>
+</html>

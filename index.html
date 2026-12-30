@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-rain="on">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ebin.alex — all systems operational</title>
+  <meta name="description" content="Ebin Alex — Linux systems administrator. 2,000+ servers, one LED each. Kochi, India. Open to infrastructure and automation work.">
+  <meta name="author" content="Ebin Alex">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#040806" id="theme-color">
+  <script>
+    // Apply the remembered theme + rain choice before first paint (no flash).
+    (function () {
+      var root = document.documentElement;
+      try {
+        var theme = localStorage.getItem('hub-theme');
+        if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+        var rain = localStorage.getItem('hub-rain');
+        if (rain === 'on' || rain === 'off') root.setAttribute('data-rain', rain);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="canonical" href="https://ebin-alex.github.io/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="ebin.alex — all systems operational">
+  <meta property="og:description" content="Linux systems administrator. 2,000+ servers, one LED each. Kochi, India. Open to infrastructure and automation work.">
+  <meta property="og:url" content="https://ebin-alex.github.io/">
+  <meta property="og:image" content="https://ebin-alex.github.io/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ebin.alex — all systems operational">
+  <meta name="twitter:description" content="Linux systems administrator. 2,000+ servers, one LED each. Kochi, India.">
+  <meta name="twitter:image" content="https://ebin-alex.github.io/assets/og.png">
+
+  <link rel="icon" id="favicon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip" href="#contact">skip to contact</a>
+
+  <canvas class="rain" id="rain-canvas" aria-hidden="true"></canvas>
+
+  <main class="rack" id="main">
+    <nav class="rack-nav" aria-label="Main">
+      <a class="pix" href="./work/" aria-label="work"><!--glyph:work:start--><svg viewBox="0 0 23 9" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M18 0h1v1h-1zM18 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM7 2h3v1h-3zM12 2h1v1h-1zM14 2h2v1h-2zM18 2h1v1h-1zM22 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM10 3h1v1h-1zM12 3h2v1h-2zM16 3h1v1h-1zM18 3h1v1h-1zM21 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM0 5h1v1h-1zM2 5h1v1h-1zM4 5h1v1h-1zM6 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM18 5h2v1h-2zM0 6h1v1h-1zM2 6h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM1 7h1v1h-1zM3 7h1v1h-1zM7 7h3v1h-3zM12 7h1v1h-1zM18 7h1v1h-1zM21 7h1v1h-1z"/></svg><!--glyph:work:end--></a>
+      <a class="pix" href="https://github.com/ebin-alex/logwise" rel="noopener" aria-label="logwise"><!--glyph:logwise:start--><svg viewBox="0 0 33 9" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M0 0h1v1h-1zM20 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM3 2h3v1h-3zM9 2h3v1h-3zM14 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM23 2h4v1h-4zM29 2h3v1h-3zM0 3h1v1h-1zM2 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM12 3h1v1h-1zM14 3h1v1h-1zM18 3h1v1h-1zM20 3h1v1h-1zM22 3h1v1h-1zM28 3h1v1h-1zM32 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM6 4h1v1h-1zM8 4h1v1h-1zM12 4h1v1h-1zM14 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM23 4h3v1h-3zM28 4h5v1h-5zM0 5h1v1h-1zM2 5h1v1h-1zM6 5h1v1h-1zM9 5h4v1h-4zM14 5h1v1h-1zM16 5h1v1h-1zM18 5h1v1h-1zM20 5h1v1h-1zM26 5h1v1h-1zM28 5h1v1h-1zM0 6h1v1h-1zM2 6h1v1h-1zM6 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM26 6h1v1h-1zM28 6h1v1h-1zM32 6h1v1h-1zM0 7h1v1h-1zM3 7h3v1h-3zM12 7h1v1h-1zM15 7h1v1h-1zM17 7h1v1h-1zM20 7h1v1h-1zM22 7h4v1h-4zM29 7h3v1h-3zM9 8h3v1h-3z"/></svg><!--glyph:logwise:end--></a>
+      <a class="pix" href="./writing/" aria-label="writing"><!--glyph:writing:start--><svg viewBox="0 0 31 9" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M12 0h1v1h-1zM15 0h1v1h-1zM18 0h1v1h-1zM15 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h2v1h-2zM12 2h1v1h-1zM14 2h3v1h-3zM18 2h1v1h-1zM20 2h4v1h-4zM27 2h3v1h-3zM0 3h1v1h-1zM4 3h1v1h-1zM6 3h2v1h-2zM10 3h1v1h-1zM12 3h1v1h-1zM15 3h1v1h-1zM18 3h1v1h-1zM20 3h1v1h-1zM24 3h1v1h-1zM26 3h1v1h-1zM30 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM12 4h1v1h-1zM15 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM24 4h1v1h-1zM26 4h1v1h-1zM30 4h1v1h-1zM0 5h1v1h-1zM2 5h1v1h-1zM4 5h1v1h-1zM6 5h1v1h-1zM12 5h1v1h-1zM15 5h1v1h-1zM18 5h1v1h-1zM20 5h1v1h-1zM24 5h1v1h-1zM27 5h4v1h-4zM0 6h1v1h-1zM2 6h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM12 6h1v1h-1zM15 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM24 6h1v1h-1zM30 6h1v1h-1zM1 7h1v1h-1zM3 7h1v1h-1zM6 7h1v1h-1zM12 7h1v1h-1zM15 7h2v1h-2zM18 7h1v1h-1zM20 7h1v1h-1zM24 7h1v1h-1zM30 7h1v1h-1zM27 8h3v1h-3z"/></svg><!--glyph:writing:end--></a>
+      <a class="pix" href="https://github.com/ebin-alex" rel="me noopener" aria-label="github"><!--glyph:github:start--><svg viewBox="0 0 29 9" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M6 0h1v1h-1zM9 0h1v1h-1zM12 0h1v1h-1zM24 0h1v1h-1zM9 1h1v1h-1zM12 1h1v1h-1zM24 1h1v1h-1zM1 2h3v1h-3zM6 2h1v1h-1zM8 2h3v1h-3zM12 2h4v1h-4zM18 2h1v1h-1zM22 2h1v1h-1zM24 2h4v1h-4zM0 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM9 3h1v1h-1zM12 3h1v1h-1zM16 3h1v1h-1zM18 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM28 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM12 4h1v1h-1zM16 4h1v1h-1zM18 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM28 4h1v1h-1zM1 5h4v1h-4zM6 5h1v1h-1zM9 5h1v1h-1zM12 5h1v1h-1zM16 5h1v1h-1zM18 5h1v1h-1zM22 5h1v1h-1zM24 5h1v1h-1zM28 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM9 6h1v1h-1zM12 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM22 6h1v1h-1zM24 6h1v1h-1zM28 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM9 7h2v1h-2zM12 7h1v1h-1zM16 7h1v1h-1zM19 7h4v1h-4zM24 7h4v1h-4zM1 8h3v1h-3z"/></svg><!--glyph:github:end--></a>
+    </nav>
+
+    <h1 class="wordmark">
+      <span class="sr-only">ebin.alex</span>
+      <span class="stack" aria-hidden="true" data-rain-obstacle>
+        <!--wordmark:start--><svg class="wordmark-svg" viewBox="0 0 232 36" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M28 0h4v4h-4zM56 0h4v4h-4zM140 0h4v4h-4zM28 4h4v4h-4zM140 4h4v4h-4zM4 8h12v4h-12zM28 8h16v4h-16zM56 8h4v4h-4zM68 8h16v4h-16zM116 8h12v4h-12zM140 8h4v4h-4zM156 8h12v4h-12zM180 8h4v4h-4zM196 8h4v4h-4zM0 12h4v4h-4zM16 12h4v4h-4zM28 12h4v4h-4zM44 12h4v4h-4zM56 12h4v4h-4zM68 12h4v4h-4zM84 12h4v4h-4zM128 12h4v4h-4zM140 12h4v4h-4zM152 12h4v4h-4zM168 12h4v4h-4zM180 12h4v4h-4zM196 12h4v4h-4zM0 16h20v4h-20zM28 16h4v4h-4zM44 16h4v4h-4zM56 16h4v4h-4zM68 16h4v4h-4zM84 16h4v4h-4zM116 16h16v4h-16zM140 16h4v4h-4zM152 16h20v4h-20zM184 16h4v4h-4zM192 16h4v4h-4zM0 20h4v4h-4zM28 20h4v4h-4zM44 20h4v4h-4zM56 20h4v4h-4zM68 20h4v4h-4zM84 20h4v4h-4zM112 20h4v4h-4zM128 20h4v4h-4zM140 20h4v4h-4zM152 20h4v4h-4zM188 20h4v4h-4zM0 24h4v4h-4zM16 24h4v4h-4zM28 24h4v4h-4zM44 24h4v4h-4zM56 24h4v4h-4zM68 24h4v4h-4zM84 24h4v4h-4zM96 24h8v4h-8zM112 24h4v4h-4zM128 24h4v4h-4zM140 24h4v4h-4zM152 24h4v4h-4zM168 24h4v4h-4zM184 24h4v4h-4zM192 24h4v4h-4zM4 28h12v4h-12zM28 28h16v4h-16zM56 28h4v4h-4zM68 28h4v4h-4zM84 28h4v4h-4zM96 28h8v4h-8zM116 28h16v4h-16zM140 28h4v4h-4zM156 28h12v4h-12zM180 28h4v4h-4zM196 28h4v4h-4z"/><path class="cursor" d="M212 20h20v12h-20z"/></svg><!--wordmark:end-->
+        <canvas id="rack-canvas" class="rack-canvas"></canvas>
+      </span>
+    </h1>
+  </main>
+
+  <footer class="contact" id="contact" aria-label="Contact" data-state="ok">
+    <p><span class="k">email:</span> ebin [at] ebinalex.tech</p>
+    <p><span class="k">github:</span> <a href="https://github.com/ebin-alex" rel="me">ebin-alex</a></p>
+    <p><span class="k">where:</span> kochi, in (UTC+5:30) · open to infrastructure &amp; automation work</p>
+    <p class="term-line">
+      <button type="button" class="term-toggle term-only" id="term-open" aria-haspopup="dialog" aria-controls="terminal">[~] terminal</button>
+      <span class="term-sep term-only" aria-hidden="true">·</span>
+      <button type="button" class="term-toggle amb-toggle" id="rain-toggle" role="switch" aria-checked="true" aria-label="Rain" title="Turn rain off"><span class="amb-icon" aria-hidden="true">☂</span> <span class="amb-text">rain on</span></button>
+      <span class="term-sep" aria-hidden="true">·</span>
+      <button type="button" class="term-toggle amb-toggle" id="theme-toggle" role="switch" aria-checked="false" aria-label="Calm eyes — light theme" title="Switch to light mode"><span class="amb-icon" aria-hidden="true">☾</span> calm eyes</button>
+    </p>
+  </footer>
+
+  <dialog class="terminal" id="terminal" aria-label="Terminal">
+    <div class="terminal-head">
+      <span>ebin@kochi: ~</span>
+      <button type="button" class="terminal-close" id="term-close" aria-label="Close terminal">esc</button>
+    </div>
+    <pre class="terminal-out" id="term-out"></pre>
+    <form class="terminal-form" id="term-form" autocomplete="off">
+      <label class="sr-only" for="term-input">Command</label>
+      <span class="terminal-prompt" aria-hidden="true">ebin@kochi:~$</span>
+      <input class="terminal-input" id="term-input" name="command" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" enterkeyhint="send">
+    </form>
+  </dialog>
+
+  <noscript>
+    <style>.term-line{display:none}</style>
+  </noscript>
+
+  <script src="js/pixel-font.js" defer></script>
+  <script src="js/rack.js" defer></script>
+  <script src="js/rain.js" defer></script>
+  <script src="js/appearance.js" defer></script>
+  <script src="js/terminal.js" defer></script>
+</body>
+</html>
