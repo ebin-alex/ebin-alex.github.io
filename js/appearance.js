@@ -3,12 +3,13 @@
  *
  *   ☂ rain on/off     -> <html data-rain="on|off">       (rain.js watches this)
  *   ☾ calm eyes       -> <html data-theme="dark|light">  ("calm eyes" = light)
- *   ≋ drips: calm|normal|busy -> <html data-drips="..."> (hub only; rain.js watches this)
+ *   ≋ intensity: calm|normal|busy -> <html data-drips="..."> (hub only; rain.js
+ *     watches this — it scales rain density and letter drips together)
  *
  * Choices are remembered in localStorage; the tiny inline script in <head>
  * applies them before first paint so there is no flash. Reduced motion parks
- * the rain switches (the light/dark switch still works). The drips button is
- * a cycle button, not a switch: click to go calm -> normal -> busy -> calm.
+ * the rain switches (the light/dark switch still works). The intensity button
+ * is a cycle button, not a switch: click to go calm -> normal -> busy -> calm.
  */
 (function () {
   'use strict';
@@ -26,7 +27,7 @@
 
   var rainText = rainBtn.querySelector('.amb-text');
   var themeIcon = themeBtn.querySelector('.amb-icon');
-  var dripsText = dripsBtn ? dripsBtn.querySelector('.amb-text') : null;
+  var dripsText = dripsBtn ? dripsBtn.querySelector('.amb-text .lvl') : null;
 
   function store(key, value) {
     try {
@@ -68,8 +69,10 @@
       dripsBtn.disabled = !!reduced.matches;
       dripsBtn.title = reduced.matches
         ? 'Reduced motion is on — rain is parked'
-        : 'Drips: ' + level + ' — click for ' + next;
-      if (dripsText) dripsText.textContent = 'drips: ' + level;
+        : 'Rain intensity: ' + level + ' — click for ' + next;
+      if (dripsText) dripsText.textContent = level;
+      // the "intensity: " label word is hidden below 350px (see style.css),
+      // where the footer would otherwise wrap
     }
 
     if (meta) meta.setAttribute('content', light ? THEME_COLOR.light : THEME_COLOR.dark);

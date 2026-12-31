@@ -15,8 +15,13 @@
  * letter — it runs through the gutters, and slips behind a lower stroke as
  * it falls, like a layered 2D scene.
  *
- * How much the letters drip is a cycle button in the footer
- * (`[data-drips]` on <html>: calm | normal | busy), read live via dripCfg().
+ * Only a portion of the drops (GHOST_SHARE) may pass behind the wordmark
+ * glyphs without splashing — they keep the lower half of the screen wet. The
+ * rest hit the letters, splash and die there, feeding the runoff.
+ *
+ * Rain intensity is a cycle button in the footer (`[data-drips]` on
+ * <html>: calm | normal | busy), read live via dripCfg(): it sets both the
+ * drop density and how much the letters drip.
  *
  * Colours come from CSS custom properties so the theme owns the look:
  *   --rain-dim, --rain-mid, --rain-bright, --rain-highlight
@@ -38,13 +43,23 @@
   var PALETTE_VARS = ['--rain-dim', '--rain-mid', '--rain-bright', '--rain-highlight'];
   var PALETTE_FALLBACK = ['#0a2e1f', '#145239', '#2a8f5e', '#7fe3ad'];
 
-  // Drip levels: live letter beads, gap between spontaneous corner drips,
-  // and the chance that a drop hitting a letter starts a bead down an edge.
+  // Rain intensity levels, cycled by the footer button
+  // (`[data-drips]` on <html>: calm | normal | busy), read live via dripCfg().
+  // `density` scales how many drops are in the air, the rest is the letter
+  // runoff: live beads, gap between spontaneous corner drips, and the chance
+  // a drop hitting a letter starts a bead down an edge. More rain, more
+  // dripping — one control moves both together.
   var DRIP_LEVELS = {
-    calm:   { maxBeads: 8,  waitMin: 0.5,  waitMax: 1.2,  hitChance: 0.25 },
-    normal: { maxBeads: 14, waitMin: 0.26, waitMax: 0.81, hitChance: 0.38 },
-    busy:   { maxBeads: 20, waitMin: 0.15, waitMax: 0.5,  hitChance: 0.5 }
+    calm:   { density: 0.65, maxBeads: 8,  waitMin: 0.5,  waitMax: 1.2,  hitChance: 0.25 },
+    normal: { density: 1,    maxBeads: 14, waitMin: 0.26, waitMax: 0.81, hitChance: 0.38 },
+    busy:   { density: 1.35, maxBeads: 20, waitMin: 0.15, waitMax: 0.5,  hitChance: 0.5 }
   };
+
+  // Portion of drops allowed to pass behind the wordmark glyphs without
+  // splashing ("ghost" drops): they keep the lower half of the screen wet.
+  // The other drops hit the letters, splash and die there, feeding the beads
+  // and drips — so the wordmark is visibly rained on, not transparent.
+  var GHOST_SHARE = 0.4;
 
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -70,6 +85,10 @@
   var last = 0;
   var dirty = true;         // layout / palette need a refresh
   var frames = 0;
+  var targets = null;       // viewport coverage targets (see buildTargets)
+  var targetW = 0;          // viewport size the targets were built for
+  var targetH = 0;
+  var aimed = 0;            // drops spawned on a coverage target
 
   function dripCfg() {
     return DRIP_LEVELS[root.dataset.drips] || DRIP_LEVELS.normal;
@@ -86,7 +105,18 @@
   }
 
   function dropCount(w, h) {
-    return Math.min(320, Math.max(45, Math.floor((w * h) / 9000)));
+    var base = Math.min(320, Math.max(45, Math.floor((w * h) / 9000)));
+    // Scale the population with the intensity level, but never below a
+    // light drizzle floor and never above the global cap.
+    return Math.max(28, Math.min(320, Math.round(base * dripCfg().density)));
+  }
+
+  function layerScale(layer) {
+    return layer === 0 ? 0.65 : layer === 2 ? 1.3 : 1;
+  }
+
+  function fallSpeed() {
+    return 260 + Math.sin(time * 0.43) * 18;
   }
 
   // Wind gets stronger toward the bottom of the screen (perspective) and
@@ -320,6 +350,8 @@
     canvas.style.width = (gw * pixel) + 'px';
     canvas.style.height = (gh * pixel) + 'px';
 
+    if (!targets || targetW !== view.w || targetH !== view.h) buildTargets();
+
     var oldRects = rects;
     rects = measureObstacles();
     var prevLetters = letters;
@@ -378,9 +410,21 @@
       if (!found) moved = true;
     }
 
-    // Keep the population proportional to the viewport area.
+    // Keep the population proportional to the viewport area and the current
+    // intensity level. Live drops are never yanked off the screen: when the
+    // level shrinks, the surplus is marked retiring and removed once it
+    // leaves the view or dies on a glyph. Extra drops for a heavier level
+    // enter from the edges like any other spawn.
     var want = dropCount(view.w, view.h);
-    while (drops.length > want) drops.pop();
+    for (i = drops.length - 1; i > -1; i--) {
+      if (drops.length <= want) break;
+      var drop = drops[i];
+      if (!drop.alive || outOfView(drop.x, drop.y)) drops.splice(i, 1);
+    }
+    var surplus = drops.length - want;
+    for (i = drops.length - 1; i >= 0 && surplus > 0; i--) {
+      if (!drops[i].retire) { drops[i].retire = true; surplus--; }
+    }
     while (drops.length < want) {
       var roll = Math.random();
       drops.push({
@@ -388,7 +432,10 @@
         speed: 0.7 + Math.random() * 0.6,
         length: 5 + Math.random() * 17,
         layer: roll < 0.23 ? 0 : roll > 0.96 ? 2 : 1,
-        alive: false
+        alive: false,
+        through: false,
+        ghost: false,
+        retire: false
       });
     }
     for (i = 0; i < drops.length; i++) {
@@ -396,12 +443,13 @@
       steer(d);
       if (!d.alive || outOfView(d.x, d.y) || insideAny(d.x, d.y) ||
           (moved && hitUpstream(d.x, d.y, d.vx, d.vy))) {
-        place(d, true);
+        place(d);
       }
     }
 
-    // Switching drip level takes effect on the next release instead of
-    // waiting out the old level's possibly-longer gap.
+    // Switching intensity takes effect on the next corner release instead of
+    // waiting out the old level's possibly-longer gap (the drop population is
+    // handled by dropCount above).
     var lvl = root.dataset.drips || 'normal';
     if (lvl !== lastLevel) {
       lastLevel = lvl;
@@ -416,32 +464,138 @@
 
   // Wind and fall speed for one drop, scaled by its depth layer.
   function steer(d) {
-    var k = d.layer === 0 ? 0.65 : d.layer === 2 ? 1.3 : 1;
+    var k = layerScale(d.layer);
     d.vx = windAt(d.x - view.x, d.y - view.y, view.h, wind, time) * d.speed * k;
-    d.vy = (260 + Math.sin(time * 0.43) * 18) * d.speed * k;
+    d.vy = fallSpeed() * d.speed * k;
   }
 
-  // Put a dead drop back into the world. `anywhere` is used on first layout
-  // and resize; otherwise drops enter from the top edge or the right edge.
-  function place(d, anywhere) {
-    d.alive = false;
-    for (var attempt = 0; attempt < 2; attempt++) {
-      if (anywhere) {
-        d.x = view.x + Math.random() * view.w;
-        d.y = view.y + Math.random() * view.h;
-      } else if (Math.random() < (view.w * 260) / (view.w * 260 + view.h * (-wind) * 1.45)) {
-        d.x = view.x + Math.random() * (view.w + 64);
-        d.y = view.y - 64;
-      } else {
-        d.x = view.x + view.w + 64;
-        d.y = view.y + view.h * (Math.sqrt(1 + 0.9 * 1.45 * Math.random()) - 1) / 0.9;
+  // Coverage targets. Random spawning left the bottom corners dry: drops that
+  // entered from the top on the left half were blown out of the left edge
+  // before they could fall that far, and right-edge entrants were skewed
+  // toward the top. Instead the viewport is divided into a coarse target grid
+  // and each respawned drop is aimed through the stalest cell, entering from
+  // the upwind boundary (top or right) along the path that really leads there.
+  function buildTargets() {
+    var cols = Math.max(4, Math.min(12, Math.round(view.w / 120)));
+    var rows = Math.max(4, Math.min(8, Math.round(view.h / 110)));
+    var n = cols * rows;
+    var last = new Float64Array(n);
+    // Shuffled start order so the first wave covers every cell once.
+    var deck = [];
+    for (var i = 0; i < n; i++) deck.push(i);
+    for (i = n - 1; i > 0; i--) {
+      var j = (Math.random() * (i + 1)) | 0;
+      var t = deck[i]; deck[i] = deck[j]; deck[j] = t;
+    }
+    for (i = 0; i < n; i++) last[deck[i]] = -n + i;
+    targets = { cols: cols, rows: rows, cw: view.w / cols, ch: view.h / rows, last: last };
+    targetW = view.w;
+    targetH = view.h;
+  }
+
+  // Stalest target cell (smallest last-visited time); random rotation breaks
+  // ties so the scan itself never favours one side of the screen.
+  function pickTarget() {
+    var g = targets;
+    if (!g) return -1;
+    var n = g.last.length;
+    var start = (Math.random() * n) | 0;
+    var best = start;
+    var bestVal = g.last[start];
+    for (var k = 1; k < n; k++) {
+      var i = (start + k) % n;
+      if (g.last[i] < bestVal) { bestVal = g.last[i]; best = i; }
+    }
+    return best;
+  }
+
+  // Mark the target cell a live drop is currently crossing (or was just
+  // aimed at) as visited.
+  function markTarget(x, y) {
+    var g = targets;
+    if (!g) return;
+    var c = Math.floor((x - view.x) / g.cw);
+    var r = Math.floor((y - view.y) / g.ch);
+    if (c < 0 || c >= g.cols || r < 0 || r >= g.rows) return;
+    g.last[r * g.cols + c] = time;
+  }
+
+  // Trace backwards from a jittered point in target cell `idx`, following the
+  // same wind field and fall speed the drop will fly through, until the path
+  // leaves the viewport through the top or right edge. That exit point is
+  // where the drop enters; the forward simulation then carries it back
+  // through the target. Returns false if the target cannot be reached.
+  function aimTarget(d, idx) {
+    var g = targets;
+    var c = idx % g.cols;
+    var r = (idx / g.cols) | 0;
+    var tx = view.x + (c + 0.2 + Math.random() * 0.6) * g.cw;
+    var ty = view.y + (r + 0.2 + Math.random() * 0.6) * g.ch;
+    var k = layerScale(d.layer) * d.speed;
+    var top = view.y - 64;
+    var right = view.x + view.w + 64;
+    var dt = 1 / 30;
+    var x = tx, y = ty;
+    for (var s = 0; s < 450; s++) {
+      var vx = windAt(x - view.x, y - view.y, view.h, wind, time) * k;
+      var vy = fallSpeed() * k;
+      x -= vx * dt;
+      y -= vy * dt;
+      if (x >= right) {
+        d.x = right;
+        d.y = Math.min(ty, Math.max(top, y));
+        break;
       }
-      steer(d);
-      if (!hitUpstream(d.x, d.y, d.vx, d.vy)) {
-        d.alive = true;
-        return;
+      if (y <= top) {
+        d.x = x;
+        d.y = top;
+        break;
+      }
+      if (s === 449) return false;
+    }
+    // If the path to the target crosses the LED glyphs, only ghost drops
+    // travel *behind* them without splashing: the rack canvas still hides the
+    // streak while it is inside a letter, but it emerges below and keeps the
+    // lower half of the screen wet. Solid drops collide with the glyphs,
+    // splash and feed the side-edge beads.
+    d.through = !!(letters && raycast(letters.rects, d.x, d.y, tx - d.x, ty - d.y, 1));
+    return true;
+  }
+
+  // Put a dead drop back into the world, aimed through the stalest coverage
+  // target. Only ghost drops may cross the wordmark: a solid drop aimed below
+  // the letters flies at them, splashes and dies (the target stays stale, so
+  // the scheduler keeps sending rain down there until a ghost gets through).
+  // If no path is possible (solid ledge upwind), fall back to the old uniform
+  // top/right entry; the right edge is uniform in height so the lower corners
+  // still get rain.
+  function place(d) {
+    d.alive = false;
+    d.ghost = Math.random() < GHOST_SHARE;
+    if (targets) {
+      var idx = pickTarget();
+      if (idx >= 0 && aimTarget(d, idx)) {
+        aimed++;
+        // Credit the target only if this drop can really reach it: solid
+        // drops die on the wordmark on the way, so they cover nothing there.
+        if (!d.through || d.ghost) targets.last[idx] = time;
+        steer(d);
+        if (!hitUpstream(d.x, d.y, d.vx, d.vy)) {
+          d.alive = true;
+          return;
+        }
       }
     }
+    d.through = false;
+    if (Math.random() < (view.w * 260) / (view.w * 260 + view.h * (-wind) * 1.45)) {
+      d.x = view.x + Math.random() * view.w;
+      d.y = view.y - 64;
+    } else {
+      d.x = view.x + view.w + 64;
+      d.y = view.y + Math.random() * view.h;
+    }
+    steer(d);
+    d.alive = !hitUpstream(d.x, d.y, d.vx, d.vy);
   }
 
   /* ---------- splashes, side beads, corner drips ---------- */
@@ -608,20 +762,29 @@
     // Slow, layered gusts; the base wind blows right -> left.
     wind = -410 - (Math.sin(time * 0.71) * 0.5 + Math.sin(time * 1.73) * 0.25) * 95;
 
-    for (var i = 0; i < drops.length; i++) {
+    // Backwards so retiring drops can be removed without skipping anyone.
+    for (var i = drops.length - 1; i >= 0; i--) {
       var d = drops[i];
-      if (!d.alive || outOfView(d.x, d.y)) place(d, false);
+      if (!d.alive || outOfView(d.x, d.y)) {
+        if (d.retire) { drops.splice(i, 1); continue; }
+        place(d);
+      }
       if (!d.alive) continue;
       steer(d);
       var nx = d.x + d.vx * STEP;
       var ny = d.y + d.vy * STEP;
-      var hit = dropHit(d.x, d.y, nx, ny);
+      // Ghost drops aimed across the wordmark ignore the letter glyphs (they
+      // pass behind the LEDs and emerge below) but still collide with real
+      // obstacles. Every other drop splashes and dies on the letters.
+      var pass = d.through && d.ghost;
+      var hit = pass ? hitSegment(d.x, d.y, nx, ny) : dropHit(d.x, d.y, nx, ny);
       if (hit) {
         d.alive = false;
         splash(hit);
       } else {
         d.x = nx;
         d.y = ny;
+        markTarget(d.x, d.y);
       }
     }
 
@@ -797,21 +960,31 @@
   window.RAIN = {
     status: function () {
       var alive = 0;
-      for (var i = 0; i < drops.length; i++) if (drops[i].alive) alive++;
+      var ghosts = 0;
+      for (var i = 0; i < drops.length; i++) {
+        if (!drops[i].alive) continue;
+        alive++;
+        if (drops[i].through && drops[i].ghost) ghosts++;
+      }
+      var lvl = DRIP_LEVELS[root.dataset.drips] ? root.dataset.drips : 'normal';
       return {
         running: running,
         enabled: shouldRun(),
         frames: frames,
         drops: drops.length,
         alive: alive,
+        ghosts: ghosts,
+        level: lvl,
         splashes: splashes.length,
         beads: letterBeadCount(),
         falling: fallingCount(),
         dripsMade: dripsMade,
-        drips: DRIP_LEVELS[root.dataset.drips] ? root.dataset.drips : 'normal',
+        drips: lvl,
         edges: letters ? letters.edges.length : 0,
         corners: letters ? letters.corners.length : 0,
         obstacles: rects.length,
+        targets: targets ? targets.last.length : 0,
+        aimed: aimed,
         pixel: pixel,
         palette: palette.slice(),
         reduced: reduced.matches

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ebin.alex — all systems operational</title>
-  <meta name="description" content="Ebin Alex — Linux systems administrator. 2,000+ servers, one LED each. Kochi, India. Open to infrastructure and automation work.">
+  <meta name="description" content="Ebin Alex — DevOps engineer in Kochi. Linux fleets, cloud infrastructure, and local-first tools. 2,000+ servers, one LED each.">
   <meta name="author" content="Ebin Alex">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#040806" id="theme-color">
@@ -26,14 +26,14 @@
 
   <meta property="og:type" content="website">
   <meta property="og:title" content="ebin.alex — all systems operational">
-  <meta property="og:description" content="Linux systems administrator. 2,000+ servers, one LED each. Kochi, India. Open to infrastructure and automation work.">
+  <meta property="og:description" content="DevOps engineer in Kochi. Linux fleets, cloud infrastructure, and local-first tools. 2,000+ servers, one LED each.">
   <meta property="og:url" content="https://ebin-alex.github.io/">
   <meta property="og:image" content="https://ebin-alex.github.io/assets/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="ebin.alex — all systems operational">
-  <meta name="twitter:description" content="Linux systems administrator. 2,000+ servers, one LED each. Kochi, India.">
+  <meta name="twitter:description" content="DevOps engineer in Kochi. Linux fleets, cloud infrastructure, and local-first tools. 2,000+ servers, one LED each.">
   <meta name="twitter:image" content="https://ebin-alex.github.io/assets/og.png">
 
   <link rel="icon" id="favicon" type="image/svg+xml" href="assets/favicon.svg">
@@ -58,18 +58,24 @@
     </h1>
   </main>
 
-  <footer class="foot" id="foot" aria-label="Appearance">
+  <footer class="foot" id="foot" aria-label="Contact and appearance">
+    <p class="foot-contact">
+      <a href="mailto:ebin.dev.mail@gmail.com">ebin.dev.mail@gmail.com</a>
+      <span class="sep" aria-hidden="true">·</span>
+      <a href="https://www.linkedin.com/in/ebinale/" rel="me noopener">linkedin <span aria-hidden="true">↗</span></a>
+    </p>
     <p class="switches">
       <button type="button" class="switch amb-toggle" id="rain-toggle" role="switch" aria-checked="true" aria-label="Rain" title="Turn rain off"><span class="amb-icon" aria-hidden="true">☂</span> <span class="amb-text">rain on</span></button>
       <span class="sep" aria-hidden="true">·</span>
       <button type="button" class="switch amb-toggle" id="theme-toggle" role="switch" aria-checked="false" aria-label="Calm eyes — light theme" title="Switch to light mode"><span class="amb-icon" aria-hidden="true">☾</span> calm eyes</button>
       <span class="sep" aria-hidden="true">·</span>
-      <button type="button" class="switch" id="drips-toggle" aria-label="Drip amount" title="Drips: normal — click for busy"><span class="amb-icon" aria-hidden="true">≋</span> <span class="amb-text">drips: normal</span></button>
+      <button type="button" class="switch" id="drips-toggle" aria-label="Rain intensity" title="Rain intensity: normal — click for busy"><span class="amb-icon" aria-hidden="true">≋</span> <span class="amb-text"><span class="lbl">intensity: </span><span class="lvl">normal</span></span></button>
     </p>
   </footer>
 
   <noscript>
-    <style>.foot{display:none}</style>
+    <!-- switches need JS; the contact row stays usable without it -->
+    <style>.foot .switches{display:none}</style>
   </noscript>
 
   <script src="js/pixel-font.js" defer></script>

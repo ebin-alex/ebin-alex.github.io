@@ -257,21 +257,60 @@ body {
   display: block;
 }
 
-/* ---------- footer: appearance switches ---------- */
+/* ---------- footer: contact row + appearance switches ---------- */
 
 .foot {
   position: fixed;
   inset: auto 0 0 0;
   z-index: 3;
   display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  padding: 18px 16px max(12px, env(safe-area-inset-bottom));
+  gap: 1px;
+  padding: 16px 16px max(12px, env(safe-area-inset-bottom));
   background: linear-gradient(to top, rgba(var(--bg-rgb), 0.94) 55%, rgba(var(--bg-rgb), 0));
   color: var(--text);
   font-size: 12px;
   line-height: 1.6;
   text-align: center;
   pointer-events: none;
+}
+
+.foot-contact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 6px;
+  margin: 0;
+  color: var(--control);
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  pointer-events: auto;
+}
+
+.foot-contact a {
+  position: relative;
+  padding: 5px 2px;
+  color: var(--control);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+/* keep a comfortable hit area without making the footer taller */
+.foot-contact a::after {
+  content: "";
+  position: absolute;
+  inset: -8px -4px;
+}
+
+.foot-contact a:hover,
+.foot-contact a:focus-visible {
+  color: var(--led-hot);
+  border-bottom-color: currentColor;
 }
 
 .foot .switches {
@@ -370,9 +409,18 @@ body {
     display: none;
   }
 
+  .foot-contact {
+    gap: 0 8px;
+  }
+
   .switch {
     padding: 2px 3px;
     letter-spacing: 0.03em;
+  }
+
+  /* "≋ intensity: normal" is too wide here; the icon + level still read fine */
+  #drips-toggle .lbl {
+    display: none;
   }
 }
 
