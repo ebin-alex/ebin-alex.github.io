@@ -64,11 +64,11 @@ put(
 
 // 2. Nav link glyphs: 1x the base font, keyed by the label in <!--glyph:label-->.
 const labels = new Set();
-for (const m of html.matchAll(/<!--glyph:([a-z.]+)-->/g)) labels.add(m[1]);
-for (const name of html.matchAll(/<!--glyph:([a-z.]+):start-->/g)) labels.add(name[1]);
+for (const m of html.matchAll(/<!--glyph:([a-z. ]+)-->/g)) labels.add(m[1]);
+for (const name of html.matchAll(/<!--glyph:([a-z. ]+):start-->/g)) labels.add(name[1]);
 for (const text of labels) {
   const g = FONT.svgPath(text, 1, 1);
-  put('glyph:' + text, svg('<path d="' + g.d + '"/>', g.width, g.height), new RegExp('<!--glyph:' + text.replace('.', '\\.') + '-->'));
+  put('glyph:' + text, svg('<path d="' + g.d + '"/>', g.width, g.height), new RegExp('<!--glyph:' + text.replace(/\./g, '\\.') + '-->'));
 }
 
 fs.writeFileSync(htmlPath, html);

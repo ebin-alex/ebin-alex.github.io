@@ -6,8 +6,8 @@
  *
  * The fleet breathes (slow wave + sporadic disk-activity blinks). Every few
  * seconds one to three LEDs drift amber -> red; a playbook sweep crosses the
- * wordmark and flips everything behind it back to green. Click anywhere (or
- * type `fix` in the terminal) to dispatch a sweep yourself.
+ * wordmark and flips everything behind it back to green. Click anywhere on the
+ * wordmark to dispatch a sweep yourself.
  *
  * Rendering is a low-res 2D canvas (one LED = one pixel, or a 2x2 dot with a
  * dark corner for the dot-matrix look on big screens), scaled with CSS
@@ -29,12 +29,8 @@
   var wordmark = document.querySelector('.wordmark');
   var stack = document.querySelector('.stack');
   var canvas = document.getElementById('rack-canvas');
-  var footer = document.getElementById('contact');
-  var statusText = document.getElementById('status-text');
-  var alertCount = document.getElementById('alert-count');
-  var resolvedCount = document.getElementById('resolved-count');
   var favicon = document.getElementById('favicon');
-  if (!wordmark || !stack || !canvas || !footer) return;
+  if (!wordmark || !stack || !canvas) return;
 
   var ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -216,12 +212,6 @@
     var n = alerts.length;
     var cat = category();
     var titleState = n === 0 ? 'all systems operational' : n + ' alert' + (n === 1 ? '' : 's');
-    var label = n === 0
-      ? 'all systems operational'
-      : cat === 'warn' ? 'degraded — warning' : 'degraded — playbook en route';
-    if (alertCount) alertCount.textContent = String(n);
-    if (statusText) statusText.textContent = label;
-    footer.dataset.state = cat;
     document.title = BASE_TITLE + ' — ' + titleState;
     if (cat !== lastCategory) {
       lastCategory = cat;
@@ -249,7 +239,6 @@
     var idx = alerts.indexOf(entry);
     if (idx !== -1) alerts.splice(idx, 1);
     resolved++;
-    if (resolvedCount) resolvedCount.textContent = String(resolved);
     refreshStatus();
   }
 

@@ -1,5 +1,5 @@
 /*
- * rain — heavy pixel downpour for /work/ (a fork of the rack's rain.js).
+ * rain — heavy pixel downpour for /about/ (a fork of the rack's rain.js).
  *
  * Two low-res canvases (one rain pixel = 2–4 CSS px): the back canvas sits
  * behind the page and carries the downpour; the front canvas sits over the

@@ -36,26 +36,12 @@
   --rain-mid: #145239;
   --rain-bright: #2a8f5e;
   --rain-highlight: #7fe3ad;
-  /* the terminal is a dark terminal in both themes */
-  --term-bg: rgba(5, 13, 9, 0.97);
-  --term-text: #b9e6cc;
-  --term-accent: #c9ffe0;
-  --term-green: #3ddc84;
-  --term-warn: #ffb000;
-  --term-err: #ff7b7b;
-  --term-muted: #5f9b7e;
-  --term-dim: #5f8f77;
-  --term-border: rgba(61, 220, 132, 0.28);
-  --term-border-soft: rgba(61, 220, 132, 0.14);
-  --term-border-faint: rgba(61, 220, 132, 0.08);
-  --term-close-border: rgba(61, 220, 132, 0.2);
-  --term-close-hover: rgba(61, 220, 132, 0.5);
   --mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --px: 2px; /* nav pixel size: 2px, or 3px on wide screens */
 }
 
 /* calm eyes: paper light theme. The rack becomes dark-green ink on pale
- * paper, the rain becomes soft grey-green streaks, the terminal stays dark. */
+ * paper and the rain becomes soft grey-green streaks. */
 :root[data-theme="light"] {
   color-scheme: light;
   --bg: #edf1e8;
@@ -145,24 +131,6 @@ body {
   border: 0;
 }
 
-.skip {
-  position: fixed;
-  top: 10px;
-  left: 10px;
-  z-index: 20;
-  padding: 10px 14px;
-  transform: translateY(-250%);
-  background: var(--panel);
-  border: 1px solid var(--hairline);
-  color: var(--led-hot);
-  font-size: 12px;
-  text-decoration: none;
-}
-
-.skip:focus {
-  transform: none;
-}
-
 /* ---------- rain: pixel weather behind everything ---------- */
 
 .rain {
@@ -170,6 +138,18 @@ body {
   top: 0;
   left: 0;
   z-index: 0;
+  display: block;
+  pointer-events: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* beads and drips shed by the letters, drawn above the rack */
+.rain-front {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2;
   display: block;
   pointer-events: none;
   image-rendering: pixelated;
@@ -293,63 +273,40 @@ body {
   display: block;
 }
 
-/* ---------- footer: contact + switches ---------- */
+/* ---------- footer: appearance switches ---------- */
 
-.contact {
+.foot {
   position: fixed;
   inset: auto 0 0 0;
   z-index: 3;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
+  justify-content: center;
   padding: 18px 16px max(12px, env(safe-area-inset-bottom));
   background: linear-gradient(to top, rgba(var(--bg-rgb), 0.94) 55%, rgba(var(--bg-rgb), 0));
   color: var(--text);
   font-size: 12px;
   line-height: 1.6;
-  letter-spacing: 0.01em;
   text-align: center;
   pointer-events: none;
 }
 
-.contact p {
-  margin: 0;
-  pointer-events: auto;
-}
-
-.contact .k {
-  color: var(--text-key);
-}
-
-.contact a {
-  color: var(--led-mid);
-  text-decoration: none;
-  border-bottom: 1px solid transparent;
-}
-
-.contact a:hover,
-.contact a:focus-visible {
-  color: var(--led-hot);
-  border-bottom-color: currentColor;
-}
-
-.term-line {
+.foot .switches {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 0 2px;
-  margin-top: 2px !important;
+  margin: 0;
+  pointer-events: auto;
 }
 
-.term-sep {
+.foot .sep {
   color: var(--sep);
   font-size: 11px;
   line-height: 1;
 }
 
-.term-toggle {
+.switch {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -366,23 +323,23 @@ body {
 }
 
 /* 22px tall text, 44px tall hit area — no extra footer height */
-.term-toggle::after {
+.switch::after {
   content: "";
   position: absolute;
   inset: -11px -3px;
 }
 
-.term-toggle:hover,
-.term-toggle:focus-visible {
+.switch:hover,
+.switch:focus-visible {
   color: var(--led-hot);
 }
 
-.term-toggle:disabled {
+.switch:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
 
-.term-toggle:disabled:hover {
+.switch:disabled:hover {
   color: var(--control);
 }
 
@@ -398,129 +355,6 @@ body {
   color: var(--led);
 }
 
-/* ---------- terminal easter egg ---------- */
-
-.terminal {
-  position: fixed;
-  inset: auto 0 0 0;
-  margin: 0 auto;
-  width: min(620px, calc(100vw - 20px));
-  max-height: min(64vh, 440px);
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--term-border);
-  border-bottom: 0;
-  border-radius: 4px 4px 0 0;
-  background: var(--term-bg);
-  color: var(--term-text);
-  font-family: var(--mono);
-  font-size: 12px;
-  box-shadow: 0 -12px 50px rgba(0, 0, 0, 0.6);
-}
-
-.terminal[open] {
-  display: flex;
-  flex-direction: column;
-  animation: term-in 0.18s ease both;
-}
-
-.terminal::backdrop {
-  background: rgba(2, 5, 4, 0.55);
-}
-
-.terminal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--term-border-soft);
-  color: var(--term-muted);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-}
-
-.terminal-close {
-  padding: 1px 6px;
-  border: 1px solid var(--term-close-border);
-  border-radius: 2px;
-  background: none;
-  color: var(--term-muted);
-  font: inherit;
-  cursor: pointer;
-}
-
-.terminal-close:hover,
-.terminal-close:focus-visible {
-  color: var(--term-accent);
-  border-color: var(--term-close-hover);
-}
-
-.terminal-out {
-  min-height: 92px;
-  max-height: 42vh;
-  margin: 0;
-  padding: 12px 14px 4px;
-  overflow-y: auto;
-  font: inherit;
-  line-height: 1.55;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  scrollbar-width: thin;
-  scrollbar-color: #1f4a37 transparent;
-}
-
-.terminal-out .dim {
-  color: var(--term-dim);
-}
-
-.terminal-out .acc {
-  color: var(--term-accent);
-}
-
-.terminal-out .warn {
-  color: var(--term-warn);
-}
-
-.terminal-out .err {
-  color: var(--term-err);
-}
-
-.terminal-form {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px 12px;
-  border-top: 1px solid var(--term-border-faint);
-}
-
-.terminal-prompt {
-  color: var(--term-green);
-  white-space: nowrap;
-}
-
-.terminal-input {
-  flex: 1;
-  min-width: 0;
-  padding: 2px 0;
-  border: 0;
-  outline: none;
-  background: none;
-  color: var(--term-accent);
-  font: inherit;
-  caret-color: var(--term-green);
-}
-
-.terminal-input:focus-visible {
-  outline: none;
-}
-
-@keyframes term-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-}
-
 /* ---------- small / short screens ---------- */
 
 @media (max-width: 420px) {
@@ -532,15 +366,11 @@ body {
     padding: 0 5px;
   }
 
-  .contact {
-    font-size: 11px;
-  }
-
-  .term-line {
+  .foot .switches {
     gap: 0;
   }
 
-  .term-toggle {
+  .switch {
     padding: 2px 4px;
     letter-spacing: 0.05em;
   }
@@ -552,19 +382,11 @@ body {
     padding: 46px 16px 76px;
   }
 
-  .contact {
-    gap: 1px;
+  .foot {
     padding-top: 10px;
-    font-size: 10.5px;
-    line-height: 1.45;
   }
 
-  /* keep the rain / theme switches, drop only the terminal button */
-  .term-only {
-    display: none;
-  }
-
-  .term-toggle {
+  .switch {
     padding: 1px 5px;
   }
 }
