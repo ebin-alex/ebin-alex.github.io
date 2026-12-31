@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark" data-rain="on">
+<html lang="en" data-theme="dark" data-rain="on" data-drips="normal">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,7 +9,7 @@
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#040806" id="theme-color">
   <script>
-    // Apply the remembered theme + rain choice before first paint (no flash).
+    // Apply the remembered theme + rain + drips choices before first paint (no flash).
     (function () {
       var root = document.documentElement;
       try {
@@ -17,6 +17,8 @@
         if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
         var rain = localStorage.getItem('hub-rain');
         if (rain === 'on' || rain === 'off') root.setAttribute('data-rain', rain);
+        var drips = localStorage.getItem('hub-drips');
+        if (drips === 'calm' || drips === 'normal' || drips === 'busy') root.setAttribute('data-drips', drips);
       } catch (e) {}
     })();
   </script>
@@ -56,13 +58,13 @@
     </h1>
   </main>
 
-  <canvas class="rain-front" id="rain-front" aria-hidden="true"></canvas>
-
   <footer class="foot" id="foot" aria-label="Appearance">
     <p class="switches">
       <button type="button" class="switch amb-toggle" id="rain-toggle" role="switch" aria-checked="true" aria-label="Rain" title="Turn rain off"><span class="amb-icon" aria-hidden="true">☂</span> <span class="amb-text">rain on</span></button>
       <span class="sep" aria-hidden="true">·</span>
       <button type="button" class="switch amb-toggle" id="theme-toggle" role="switch" aria-checked="false" aria-label="Calm eyes — light theme" title="Switch to light mode"><span class="amb-icon" aria-hidden="true">☾</span> calm eyes</button>
+      <span class="sep" aria-hidden="true">·</span>
+      <button type="button" class="switch" id="drips-toggle" aria-label="Drip amount" title="Drips: normal — click for busy"><span class="amb-icon" aria-hidden="true">≋</span> <span class="amb-text">drips: normal</span></button>
     </p>
   </footer>
 

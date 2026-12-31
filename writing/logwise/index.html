@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-rain="on">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>i run 2,000 servers and still grep logs by hand — so i built logwise — ebin.alex</title>
+  <meta name="description" content="logwise watches journald and plain log files, collapses ~50,000 lines into ~40 patterns with plain heuristics, and — only if you want — asks a local Ollama model for a plain-English root cause. Nothing leaves the machine.">
+  <meta name="author" content="Ebin Alex">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#040806" id="theme-color">
+  <script>
+    // Same remembered theme + rain choice as the hub, applied before first paint.
+    (function () {
+      var root = document.documentElement;
+      try {
+        var theme = localStorage.getItem('hub-theme');
+        if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+        var rain = localStorage.getItem('hub-rain');
+        if (rain === 'on' || rain === 'off') root.setAttribute('data-rain', rain);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="canonical" href="https://ebin-alex.github.io/writing/logwise/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="i run 2,000 servers and still grep logs by hand — so i built logwise — ebin.alex">
+  <meta property="og:description" content="logwise watches journald and plain log files, collapses ~50,000 lines into ~40 patterns with plain heuristics, and — only if you want — asks a local Ollama model for a plain-English root cause. Nothing leaves the machine.">
+  <meta property="og:url" content="https://ebin-alex.github.io/writing/logwise/">
+  <meta property="og:image" content="https://ebin-alex.github.io/assets/og.png">
+  <meta property="article:published_time" content="2026-12-31">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="i run 2,000 servers and still grep logs by hand — so i built logwise — ebin.alex">
+  <meta name="twitter:description" content="logwise watches journald and plain log files, collapses ~50,000 lines into ~40 patterns with plain heuristics, and — only if you want — asks a local Ollama model for a plain-English root cause. Nothing leaves the machine.">
+  <meta name="twitter:image" content="https://ebin-alex.github.io/assets/og.png">
+  <link rel="alternate" type="application/rss+xml" title="notes from the night shift" href="https://ebin-alex.github.io/writing/rss.xml">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../css/writing.css">
+</head>
+<body>
+  <canvas class="rain" id="rain-canvas" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <nav class="topnav" aria-label="Post">
+      <a href="../">← writing</a>
+      <a href="https://github.com/ebin-alex" rel="me noopener">github</a>
+    </nav>
+    <main>
+      <article>
+        <header class="post-head">
+          <p class="meta"><time datetime="2026-12-31">31 dec 2026</time> · 3 min read · <span class="tag">logwise</span> <span class="tag">python</span> <span class="tag">logs</span> <span class="tag">local-ai</span></p>
+          <h1>i run 2,000 servers and still grep logs by hand — so i built logwise</h1>
+          <p class="standfirst">logwise watches journald and plain log files, collapses ~50,000 lines into ~40 patterns with plain heuristics, and — only if you want — asks a local Ollama model for a plain-English root cause. Nothing leaves the machine.</p>
+        </header>
+        <div class="prose">
+<p>The 2 AM page is almost never an interesting problem. It's usually the <em>same</em> problem wearing a different hostname. And yet there I was, on a fleet of 2,000+ servers, doing this:</p>
+<pre class="code" tabindex="0" aria-label="code block"><code>$ journalctl -u php-fpm --since &quot;30 min ago&quot; | grep -i error | less</code></pre>
+<p>Five hundred lines of <code>Connection refused</code>, three lines that matter. The signal-to-noise ratio is the actual enemy at 2 AM — not the bug.</p>
+<p>So I built <a href="https://github.com/ebin-alex/logwise" rel="noopener">logwise</a>: local-AI log triage for sysadmins. It watches your logs, spots anomalies, and asks a local LLM (via <a href="https://ollama.com" rel="noopener">Ollama</a>) for a plain-English root-cause analysis with suggested fix commands. <strong>Nothing ever leaves the machine.</strong></p>
+<h2>what it looks like</h2>
+<p>Instead of grepping 500 lines, you get:</p>
+<pre class="code" tabindex="0" aria-label="code block"><code>severity: high
+summary: nginx is failing to connect to its php-fpm upstream on 127.0.0.1:9000
+root cause guess: php-fpm pool exhausted or crashed after the 02:10 deploy
+suggested commands:
+  $ systemctl status php-fpm
+  $ ss -s | grep -i 9000
+  $ journalctl -u php-fpm --since &quot;30 min ago&quot;
+anomalies detected:
+  [error_spike] 143x high-severity lines: 'connect() failed (111: Connection refused) while ...'</code></pre>
+<p>That's a real output shape from the project's README, and it's the whole pitch: severity, a one-line story, the commands you were going to type anyway, and the anomalies behind them.</p>
+<h2>the boring part is the good part</h2>
+<p>The interesting engineering is not the LLM. It's the <strong>heuristics layer</strong> that runs first, with or without any model:</p>
+<ul><li>pattern collapse — repeated lines with the same shape get folded into one</li></ul>
+<p> entry with a count. In practice, ~50,000 lines of raw log boil down to around <strong>~40 patterns</strong>.</p>
+<ul><li><code>error_spike</code> — a sudden burst of high-severity lines</li><li><code>new_error</code> — a pattern that has never appeared on this host before</li><li><code>crash_loop</code> — a service that keeps dying and restarting</li></ul>
+<p>That layer is deterministic Python. It works with no model at all, on an air-gapped box, and it's the part that decides what's worth looking at. The LLM only gets to <em>explain</em> what the heuristics found — never to decide.</p>
+<h2>the AI part, honestly</h2>
+<p>If you want the analysis step, logwise talks to Ollama locally:</p>
+<pre class="code" tabindex="0" aria-label="code block"><code># AI brain (optional but recommended — tool works without it)
+sudo pacman -S ollama &amp;&amp; sudo systemctl enable --now ollama
+ollama pull qwen2.5-coder:3b         # runs in ~4 GB VRAM</code></pre>
+<p>A 3B model on the same box as your logs is not a staff engineer. It's a well-read junior that never gets tired: good at summarising what it's handed, decent at guessing likely causes, and perfectly capable of confidently hallucinating a config path that doesn't exist. Which is why the suggested commands are <em>suggestions</em>, and why I keep the detection in deterministic code where it belongs.</p>
+<p>I wrote a whole follow-up post about that split — <a href="../local-llms-at-2am/">local LLMs at 2 AM</a> — because it's the part people get wrong.</p>
+<h2>install</h2>
+<pre class="code" tabindex="0" aria-label="code block"><code># from the repo
+pipx install /path/to/logwise        # or: pip install --user .</code></pre>
+<p>Point it at journald or a plain log file, and it works. MIT licensed, no cloud, no telemetry — safe for production and datacenter use by construction, not by policy.</p>
+<h2>why this exists</h2>
+<p>Every monitoring stack I've used tells you <em>that</em> something is wrong. Zabbix gives me the red dot; logwise gives me the five lines under the red dot and a guess at the fix. At 2 AM, on a fleet where something is always dying, the second thing is what lets you go back to bed.</p>
+        </div>
+        <footer class="endmatter">
+          <p class="byline">written by <strong>ebin.alex</strong> — devops engineer in kochi, in. <a href="../../about/">about me</a> · <a href="../../resume.pdf" download="Ebin-Alex-Resume.pdf">resume pdf</a></p>
+          <nav class="pager" aria-label="More posts">
+            <a href="../leaving-hashroot/" rel="prev"><span class="dir" aria-hidden="true">←</span> leaving hashroot: what a 2,000-server fleet taught me</a>
+            <a href="../local-llms-at-2am/" rel="next">local LLMs at 2 AM: triaging logs without shipping them to a cloud <span class="dir" aria-hidden="true">→</span></a>
+          </nav>
+        </footer>
+      </article>
+    </main>
+    <footer>
+      <span class="foot-links">
+        <a href="../../">ebin.alex</a> <span class="sep" aria-hidden="true">·</span>
+        <a href="../../about/">about me</a> <span class="sep" aria-hidden="true">·</span>
+        <a href="../rss.xml">rss</a> <span class="sep" aria-hidden="true">·</span>
+        <a href="mailto:ebin@ebinalex.tech">ebin [at] ebinalex.tech</a>
+      </span>
+      <span class="switches">
+        <button type="button" class="switch amb-toggle" id="rain-toggle" role="switch" aria-checked="true" aria-label="Rain" title="Turn rain off"><span class="amb-icon" aria-hidden="true">☂</span> <span class="amb-text">rain on</span></button>
+        <span class="sep" aria-hidden="true">·</span>
+        <button type="button" class="switch amb-toggle" id="theme-toggle" role="switch" aria-checked="false" aria-label="Calm eyes — light theme" title="Switch to light mode"><span class="amb-icon" aria-hidden="true">☾</span> calm eyes</button>
+      </span>
+    </footer>
+  </div>
+
+  <script src="../../js/rain.js" defer></script>
+  <script src="../../js/appearance.js" defer></script>
+</body>
+</html>

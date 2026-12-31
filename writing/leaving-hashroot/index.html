@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-rain="on">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>leaving hashroot: what a 2,000-server fleet taught me — ebin.alex</title>
+  <meta name="description" content="Thirteen months as a server admin on 2,000+ bare-metal machines at a 99.9% SLA — what the fleet taught me about monitoring, automation, and knowing when it's time to move on.">
+  <meta name="author" content="Ebin Alex">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#040806" id="theme-color">
+  <script>
+    // Same remembered theme + rain choice as the hub, applied before first paint.
+    (function () {
+      var root = document.documentElement;
+      try {
+        var theme = localStorage.getItem('hub-theme');
+        if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+        var rain = localStorage.getItem('hub-rain');
+        if (rain === 'on' || rain === 'off') root.setAttribute('data-rain', rain);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="canonical" href="https://ebin-alex.github.io/writing/leaving-hashroot/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="leaving hashroot: what a 2,000-server fleet taught me — ebin.alex">
+  <meta property="og:description" content="Thirteen months as a server admin on 2,000+ bare-metal machines at a 99.9% SLA — what the fleet taught me about monitoring, automation, and knowing when it's time to move on.">
+  <meta property="og:url" content="https://ebin-alex.github.io/writing/leaving-hashroot/">
+  <meta property="og:image" content="https://ebin-alex.github.io/assets/og.png">
+  <meta property="article:published_time" content="2026-12-31">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="leaving hashroot: what a 2,000-server fleet taught me — ebin.alex">
+  <meta name="twitter:description" content="Thirteen months as a server admin on 2,000+ bare-metal machines at a 99.9% SLA — what the fleet taught me about monitoring, automation, and knowing when it's time to move on.">
+  <meta name="twitter:image" content="https://ebin-alex.github.io/assets/og.png">
+  <link rel="alternate" type="application/rss+xml" title="notes from the night shift" href="https://ebin-alex.github.io/writing/rss.xml">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../css/writing.css">
+</head>
+<body>
+  <canvas class="rain" id="rain-canvas" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <nav class="topnav" aria-label="Post">
+      <a href="../">← writing</a>
+      <a href="https://github.com/ebin-alex" rel="me noopener">github</a>
+    </nav>
+    <main>
+      <article>
+        <header class="post-head">
+          <p class="meta"><time datetime="2026-12-31">31 dec 2026</time> · 3 min read · <span class="tag">fleet</span> <span class="tag">hashroot</span> <span class="tag">sysadmin</span> <span class="tag">career</span></p>
+          <h1>leaving hashroot: what a 2,000-server fleet taught me</h1>
+          <p class="standfirst">Thirteen months as a server admin on 2,000+ bare-metal machines at a 99.9% SLA — what the fleet taught me about monitoring, automation, and knowing when it's time to move on.</p>
+        </header>
+        <div class="prose">
+<p>My last shift at HashRoot ended on 28 December 2026. Thirteen months, one very large fleet, and a handover document I'm weirdly proud of. I started as the junior-most person in the room and left as the one writing the runbooks other people follow.</p>
+<h2>the fleet, in numbers</h2>
+<p>The job was administration, monitoring and security of the external network, cloud infrastructure, servers and digital assets. In practice that meant:</p>
+<ul><li><strong>2,000+ bare-metal servers</strong> plus their cloud instances</li><li>a <strong>99.9% SLA</strong> — about 43 minutes of allowed downtime a month, per thing</li><li>Zabbix watching all of it, and me watching Zabbix</li><li>incidents that refused to stay in one lane: OS, network, hardware, sometimes</li></ul>
+<p> all three before lunch</p>
+<p>Two thousand servers sounds like an abstraction until you've swapped the same failing part in the same rack twice in one quarter. At that count, statistics stop being theory. Something is <em>always</em> dying; the job is making sure it's never the same something twice in a way that hurts.</p>
+<h2>what the day actually looked like</h2>
+<p>The honest version of L1/server-admin work is a loop:</p>
+<ol><li>something pages</li><li>you triage: is it noise, is it one box, is it forty boxes</li><li>you fix or escalate</li><li>you write down what happened so future-you doesn't re-derive it at 2 AM</li></ol>
+<p>Step 4 is the step most people skip. It's also the only step that compounds.</p>
+<h2>what 2,000 servers taught me</h2>
+<p><strong>Checklists beat memory.</strong> Past a few hundred machines you cannot hold state in your head. Every recurring task I did more than twice became a script or a checklist, because on night four of a bad week my memory is not a reliable system.</p>
+<p><strong>Automate the second occurrence, not the first.</strong> The first time is information. The second time is a pattern. I wrote Python and systemd automation for the patterns — triage that used to be manual shrank by about <strong>40%</strong>. That number is from my own before/after on the ticket queue, not a vendor slide.</p>
+<p><strong>Monitoring is a signal-to-noise budget.</strong> A 99.9% SLA with flappy alerts is unprotectable — you acclimate and then you miss the real one. The most useful thing I did to Zabbix was <em>deleting</em> checks nobody acted on.</p>
+<p><strong>Hardware fails in patterns.</strong> Disks go in cohorts, PSUs go in bursts, and memory errors announce themselves weeks before they become outages if you're actually reading the logs. Which is half the reason I later built <a href="https://github.com/ebin-alex/logwise" rel="noopener">logwise</a>.</p>
+<p><strong>SSH discipline is security.</strong> Keys, least privilege, and no shared root on 2,000 boxes — not because anyone audited it, but because the blast radius when you're tired is yourself.</p>
+<h2>the handover</h2>
+<p>I left the fleet better documented than I found it: runbooks for the recurring incidents, the automation in version control, Zabbix templates someone else can read. Handing that over cleanly mattered more to me than the last week's tickets.</p>
+<h2>what's next</h2>
+<p>From 29 December 2026 I'm a <strong>DevOps Engineer at Lumea</strong>, working hands-on with cloud platforms including AWS — and currently learning <strong>OTG (On the Go)</strong>. Same instincts, different toolchain: less &quot;catch it when it breaks&quot;, more &quot;make it not break&quot;.</p>
+<p>The fleet taught me the second job. Now I get to do it.</p>
+<blockquote><p>2,000 servers, 43 minutes, and a runbook. That's the whole job.</p></blockquote>
+        </div>
+        <footer class="endmatter">
+          <p class="byline">written by <strong>ebin.alex</strong> — devops engineer in kochi, in. <a href="../../about/">about me</a> · <a href="../../resume.pdf" download="Ebin-Alex-Resume.pdf">resume pdf</a></p>
+          <nav class="pager" aria-label="More posts">
+            <span aria-hidden="true"></span>
+            <a href="../logwise/" rel="next">i run 2,000 servers and still grep logs by hand — so i built logwise <span class="dir" aria-hidden="true">→</span></a>
+          </nav>
+        </footer>
+      </article>
+    </main>
+    <footer>
+      <span class="foot-links">
+        <a href="../../">ebin.alex</a> <span class="sep" aria-hidden="true">·</span>
+        <a href="../../about/">about me</a> <span class="sep" aria-hidden="true">·</span>
+        <a href="../rss.xml">rss</a> <span class="sep" aria-hidden="true">·</span>
+        <a href="mailto:ebin@ebinalex.tech">ebin [at] ebinalex.tech</a>
+      </span>
+      <span class="switches">
+        <button type="button" class="switch amb-toggle" id="rain-toggle" role="switch" aria-checked="true" aria-label="Rain" title="Turn rain off"><span class="amb-icon" aria-hidden="true">☂</span> <span class="amb-text">rain on</span></button>
+        <span class="sep" aria-hidden="true">·</span>
+        <button type="button" class="switch amb-toggle" id="theme-toggle" role="switch" aria-checked="false" aria-label="Calm eyes — light theme" title="Switch to light mode"><span class="amb-icon" aria-hidden="true">☾</span> calm eyes</button>
+      </span>
+    </footer>
+  </div>
+
+  <script src="../../js/rain.js" defer></script>
+  <script src="../../js/appearance.js" defer></script>
+</body>
+</html>

@@ -6,13 +6,17 @@
  * and splash on the wordmark's actual letters: the glyph bitmap from
  * PIXEL_FONT (mapped through [data-rain-letters]) is the collision surface,
  * so rain falls through the gaps and letter counters and only hides behind
- * the opaque LEDs. Drops that hit a letter can leave a bead that runs down
- * the face of the stroke and drips off its bottom edge; bottom lips of the
- * letters also form and shed the occasional drip on their own. Those beads,
- * splashes and drips are drawn on #rain-front (above the rack, below the
- * footer) so they're visible over the LEDs. Solid [data-rain-obstacle]
- * blocks still work as before: drops splash on them and never spawn in their
- * wind shadow.
+ * the opaque LEDs.
+ *
+ * Letter runoff is drawn on the *same* canvas, behind the rack: beads run
+ * down the exposed left/right edges of each stroke (one rain pixel outside
+ * the lit cells), hang at the bottom corner and detach as drips. Because the
+ * rack canvas paints the opaque LED blocks on top, water never covers a
+ * letter — it runs through the gutters, and slips behind a lower stroke as
+ * it falls, like a layered 2D scene.
+ *
+ * How much the letters drip is a cycle button in the footer
+ * (`[data-drips]` on <html>: calm | normal | busy), read live via dripCfg().
  *
  * Colours come from CSS custom properties so the theme owns the look:
  *   --rain-dim, --rain-mid, --rain-bright, --rain-highlight
@@ -28,21 +32,26 @@
   if (!canvas) return;
   var ctx = canvas.getContext('2d');
   if (!ctx) return;
-  var front = document.getElementById('rain-front');
-  var fctx = front ? front.getContext('2d') : null;
 
   var STEP = 1 / 60;
   var MAX_SPLASHES = 128;
-  var MAX_LETTER_BEADS = 14;
   var PALETTE_VARS = ['--rain-dim', '--rain-mid', '--rain-bright', '--rain-highlight'];
   var PALETTE_FALLBACK = ['#0a2e1f', '#145239', '#2a8f5e', '#7fe3ad'];
+
+  // Drip levels: live letter beads, gap between spontaneous corner drips,
+  // and the chance that a drop hitting a letter starts a bead down an edge.
+  var DRIP_LEVELS = {
+    calm:   { maxBeads: 8,  waitMin: 0.5,  waitMax: 1.2,  hitChance: 0.25 },
+    normal: { maxBeads: 14, waitMin: 0.26, waitMax: 0.81, hitChance: 0.38 },
+    busy:   { maxBeads: 20, waitMin: 0.15, waitMax: 0.5,  hitChance: 0.5 }
+  };
 
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   var view = { x: 0, y: 0, w: 1, h: 1 };
   var pixel = 2;            // CSS px per rain pixel
   var drops = [];
-  var splashes = [];        // { x, y, vx, vy, life, kind: splash|bead|drip, ... }
+  var splashes = [];        // { kind: splash|bead|drip, ... }
   var rects = [];           // solid obstacles, document coords
   var near = [];            // solid obstacles close to the viewport
   var letters = null;       // wordmark glyph surface (see measureLetters)
@@ -52,13 +61,19 @@
   var palette = PALETTE_FALLBACK.slice();
   var time = 0;             // simulation clock (wind gusts)
   var wind = -410;          // horizontal wind, px/s; the rain blows right -> left
-  var lipTimer = 0.35;      // countdown to the next bottom-lip drip
+  var lipTimer = 0.35;      // countdown to the next spontaneous corner drip
+  var lastLevel = '';
+  var dripsMade = 0;        // total drips detached (beads -> falling drops)
   var acc = 0;
   var raf = 0;
   var running = false;
   var last = 0;
   var dirty = true;         // layout / palette need a refresh
   var frames = 0;
+
+  function dripCfg() {
+    return DRIP_LEVELS[root.dataset.drips] || DRIP_LEVELS.normal;
+  }
 
   /* ---------- geometry ---------- */
 
@@ -176,8 +191,10 @@
 
   // Build the letter surface from the same glyph bitmap the LED wordmark
   // uses. One base cell is one chunky pixel block (4x4 LEDs); horizontal runs
-  // of lit blocks become collision rects, and bottom-exposed cells become
-  // "lips" that can shed drips.
+  // of lit blocks become collision rects. Side edges are vertical runs along
+  // a stroke's exposed left/right boundary (one rain pixel outside the lit
+  // cells is where beads slide); every edge that ends over open space gets a
+  // "corner" where a drip can form and let go.
   function measureLetters() {
     var el = document.querySelector('[data-rain-letters]');
     var F = window.PIXEL_FONT;
@@ -213,7 +230,6 @@
     var cw = b.width / cols;
     var ch = b.height / rows;
     var rectsOut = [];
-    var lips = [];
     for (var r = 0; r < rows; r++) {
       var c = 0;
       while (c < cols) {
@@ -227,18 +243,52 @@
           right: left + c * cw,
           bottom: top + (r + 1) * ch
         });
-        for (var k = s; k < c; k++) {
-          if (r === rows - 1 || !grid[(r + 1) * cols + k]) {
-            lips.push({ col: k, y: top + (r + 1) * ch });
+      }
+    }
+
+    // Exposed side edges: for each column and side, merge consecutive rows
+    // where the cell is lit and the neighbour on that side is empty.
+    var edges = [];
+    var corners = [];
+    var edgeL = new Array(cols * rows).fill(null);
+    var edgeR = new Array(cols * rows).fill(null);
+    function exposed(rr, cc, side) {
+      if (!grid[rr * cols + cc]) return false;
+      if (side < 0) return cc === 0 || !grid[rr * cols + cc - 1];
+      return cc === cols - 1 || !grid[rr * cols + cc + 1];
+    }
+    for (var sc = 0; sc < cols; sc++) {
+      for (var si = 0; si < 2; si++) {
+        var side = si === 0 ? -1 : 1;
+        var rr = 0;
+        while (rr < rows) {
+          if (!exposed(rr, sc, side)) { rr++; continue; }
+          var r0 = rr;
+          while (rr + 1 < rows && exposed(rr + 1, sc, side)) rr++;
+          var run = {
+            side: side, col: sc, r0: r0, r1: rr,
+            x: left + (side < 0 ? sc : sc + 1) * cw,
+            y0: top + r0 * ch,
+            y1: top + (rr + 1) * ch
+          };
+          edges.push(run);
+          for (var k = r0; k <= rr; k++) (side < 0 ? edgeL : edgeR)[k * cols + sc] = run;
+          // Corner drip point: only where the gutter below the run is open
+          // (the cell straight below the run's column is unlit or off-grid).
+          if (rr === rows - 1 || !grid[(rr + 1) * cols + sc]) {
+            corners.push({ x: run.x, y: run.y1, side: side });
           }
+          rr++;
         }
       }
     }
+
     return {
       left: left, top: top,
       right: left + cols * cw, bottom: top + rows * ch,
       cw: cw, ch: ch, cols: cols, rows: rows,
-      grid: grid, rects: rectsOut, lips: lips
+      grid: grid, rects: rectsOut,
+      edges: edges, corners: corners, edgeL: edgeL, edgeR: edgeR
     };
   }
 
@@ -269,26 +319,18 @@
     }
     canvas.style.width = (gw * pixel) + 'px';
     canvas.style.height = (gh * pixel) + 'px';
-    if (front && fctx) {
-      if (front.width !== gw || front.height !== gh) {
-        front.width = gw;
-        front.height = gh;
-        fctx.imageSmoothingEnabled = false;
-      }
-      front.style.width = (gw * pixel) + 'px';
-      front.style.height = (gh * pixel) + 'px';
-    }
 
     var oldRects = rects;
     rects = measureObstacles();
     var prevLetters = letters;
     letters = measureLetters();
-    // letters moved (resize): retire any beads/drips still running on them
+    // letters moved (resize / font change): retire any beads still on them;
+    // drips that already let go keep falling on their own.
     if (prevLetters && letters &&
         (prevLetters.left !== letters.left || prevLetters.top !== letters.top ||
          prevLetters.cw !== letters.cw || prevLetters.ch !== letters.ch)) {
       for (var m = splashes.length - 1; m >= 0; m--) {
-        if (splashes[m].front) splashes.splice(m, 1);
+        if (splashes[m].letter) splashes.splice(m, 1);
       }
     }
 
@@ -358,9 +400,16 @@
       }
     }
 
+    // Switching drip level takes effect on the next release instead of
+    // waiting out the old level's possibly-longer gap.
+    var lvl = root.dataset.drips || 'normal';
+    if (lvl !== lastLevel) {
+      lastLevel = lvl;
+      lipTimer = Math.min(lipTimer, dripCfg().waitMax);
+    }
+
     readPalette();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (fctx) fctx.clearRect(0, 0, front.width, front.height);
   }
 
   /* ---------- drops ---------- */
@@ -385,7 +434,7 @@
         d.y = view.y - 64;
       } else {
         d.x = view.x + view.w + 64;
-        d.y = view.y + view.h * (Math.sqrt(1 + 2 * 0.9 * 1.45 * Math.random()) - 1) / 0.9;
+        d.y = view.y + view.h * (Math.sqrt(1 + 0.9 * 1.45 * Math.random()) - 1) / 0.9;
       }
       steer(d);
       if (!hitUpstream(d.x, d.y, d.vx, d.vy)) {
@@ -395,7 +444,7 @@
     }
   }
 
-  /* ---------- splashes, beads, drips ---------- */
+  /* ---------- splashes, side beads, corner drips ---------- */
 
   function addSplash(p) {
     if (splashes.length < MAX_SPLASHES) splashes.push(p);
@@ -409,34 +458,50 @@
     return n;
   }
 
-  function addLetterBead(x, y, col, hang) {
-    if (!letters || letterBeadCount() >= MAX_LETTER_BEADS) return;
-    var b = {
-      x: x, y: y, vx: 0, vy: 0,
-      life: 8,
+  function fallingCount() {
+    var n = 0;
+    for (var i = 0; i < splashes.length; i++) {
+      if (splashes[i].kind === 'drip') n++;
+    }
+    return n;
+  }
+
+  // Start a bead at height y on an exposed side edge. It slides down the
+  // gutter outside the stroke and detaches at the run's bottom corner.
+  function addEdgeBead(run, y, hang) {
+    if (!letters || letterBeadCount() >= dripCfg().maxBeads) return;
+    if (y < run.y0) y = run.y0;
+    if (y > run.y1 - 0.5) y = run.y1 - 0.5;
+    addSplash({
+      x: run.x + run.side * pixel * 1.2,
+      y: y,
+      vx: 0, vy: 0,
+      life: 99,
       kind: 'bead',
       letter: true,
-      front: true,
-      col: col
-    };
-    if (hang) b.hang = hang;
-    addSplash(b);
+      side: run.side,
+      run: run,
+      hang: hang || 0,
+      slide: 58 + Math.random() * 34
+    });
   }
 
-  // A lit cell at (x, y) in the letter grid, or the nearest lit column.
-  function litColAt(x, y) {
-    if (!letters) return -1;
-    var row = Math.floor((y - letters.top) / letters.ch);
-    if (row < 0) row = 0;
-    if (row >= letters.rows) row = letters.rows - 1;
-    var c0 = Math.floor((x - letters.left) / letters.cw);
-    for (var d = 0; d <= 2; d++) {
-      if (c0 - d >= 0 && letters.grid[row * letters.cols + (c0 - d)]) return c0 - d;
-      if (d && c0 + d < letters.cols && letters.grid[row * letters.cols + (c0 + d)]) return c0 + d;
-    }
-    return c0 >= 0 && c0 < letters.cols ? c0 : -1;
+  // Turn a bead into a falling drip.
+  function detach(p) {
+    p.kind = 'drip';
+    p.letter = false;
+    p.run = null;
+    p.corner = false;
+    p.vx = wind * 0.04 + (p.side || 0) * 7;
+    p.vy = 14;
+    p.life = 1.7;
+    p.y += pixel * 0.4;
+    dripsMade++;
   }
 
+  // Splash at a hit point. On letters the splash is nudged out past the face
+  // normal so it's visible against the background (the water is behind the
+  // LEDs); a hit can start a bead running down the matching side edge.
   function splash(hit) {
     if ((!hit.nx && !hit.ny) || outOfView(hit.x, hit.y, 8)) return;
     var onLetter = !!(hit.rect && hit.rect.letter);
@@ -449,18 +514,32 @@
         vx: hit.nx * 65 - 40 + Math.random() * 80,
         vy: hit.ny * 50 - 20 - Math.random() * 70,
         life: 0.18 + Math.random() * 0.2,
-        kind: 'splash',
-        front: onLetter
+        kind: 'splash'
       });
     }
     if (onLetter) {
-      // A drop can start a bead running down the face of the letter.
-      if (letters && Math.random() < 0.38) {
-        var col = litColAt(hit.x, Math.min(hit.y + 0.5, letters.bottom - 0.5));
-        if (col >= 0 && letters.grid[Math.max(0, Math.min(letters.rows - 1, Math.floor((hit.y + 0.5 - letters.top) / letters.ch))) * letters.cols + col]) {
-          var bx = letters.left + (col + 0.5) * letters.cw + (Math.random() - 0.5) * letters.cw * 0.3;
-          addLetterBead(bx, hit.y, col, 0);
+      if (letters && Math.random() < dripCfg().hitChance) {
+        var rw = Math.floor((hit.y + 0.5 - letters.top) / letters.ch);
+        rw = rw < 0 ? 0 : rw >= letters.rows ? letters.rows - 1 : rw;
+        var run = null;
+        if (!hit.nx && hit.ny < 0) {
+          // Top face: the drop rolls left (with the wind) to the leftmost cell
+          // of the stroke it hit, then runs down that cell's left edge.
+          var c = Math.floor((hit.x - letters.left) / letters.cw);
+          c = c < 0 ? 0 : c >= letters.cols ? letters.cols - 1 : c;
+          while (c > 0 && letters.grid[rw * letters.cols + c - 1]) c--;
+          if (letters.grid[rw * letters.cols + c]) run = letters.edgeL[rw * letters.cols + c];
+        } else if (hit.nx > 0) {
+          // Right face: run down the exposed right edge of the cell hit.
+          var cr = Math.floor((hit.x - letters.left - 0.01) / letters.cw);
+          cr = cr < 0 ? 0 : cr >= letters.cols ? letters.cols - 1 : cr;
+          run = letters.edgeR[rw * letters.cols + cr];
+        } else if (hit.nx < 0) {
+          var cl = Math.floor((hit.x - letters.left + 0.01) / letters.cw);
+          cl = cl < 0 ? 0 : cl >= letters.cols ? letters.cols - 1 : cl;
+          run = letters.edgeL[rw * letters.cols + cl];
         }
+        if (run) addEdgeBead(run, hit.y, 0);
       }
       return;
     }
@@ -472,55 +551,41 @@
         vx: 0, vy: 0,
         life: 1.4 + Math.random(),
         kind: 'bead',
-        edge: hit.ny < 0 ? 'top' : hit.nx < 0 ? 'left' : 'right',
+        ledge: hit.ny < 0 ? 'top' : hit.nx < 0 ? 'left' : 'right',
         rect: hit.rect
       });
     }
   }
 
-  // Beads on the letters: run down the face of the glyph (same column) until
-  // the next cell below is empty, then let go and drip.
-  function slideLetter(b) {
-    if (!letters) { b.life = 0; return; }
-    var r = pixel * 1.2;
-    var y2 = b.y + 42 * STEP;
-    var below = Math.floor((y2 + r - letters.top) / letters.ch);
-    if (below < letters.rows && letters.grid[below * letters.cols + b.col]) {
-      b.y = y2;
-    } else {
-      var edge = letters.top + Math.min(letters.rows, Math.max(0, below)) * letters.ch;
-      if (edge > b.y) b.y = edge;
-      detachBead(b);
-    }
-  }
-
-  function detachBead(b) {
-    b.kind = 'drip';
-    b.letter = false;
-    if (b.hang !== undefined) delete b.hang;
-    b.vx = wind * 0.05 - 8;
-    b.vy = 16;
-    b.life = 1.7;
-  }
-
-  // Every so often a bottom lip of a letter lets go of a drip on its own.
-  function spawnLipDrip() {
-    if (!letters || !letters.lips.length) return;
-    if (letterBeadCount() >= MAX_LETTER_BEADS) return;
-    var lip = letters.lips[(Math.random() * letters.lips.length) | 0];
-    if (lip.y < view.y - 8 || lip.y > view.y + view.h + 8) return;
-    var x = letters.left + (lip.col + 0.18 + Math.random() * 0.64) * letters.cw;
-    addLetterBead(x, lip.y - pixel * 0.6, lip.col, 0.3 + Math.random() * 0.6);
+  // Every so often a corner of a letter lets go of a drip on its own: a bead
+  // hangs at the underside corner (outside the stroke, in the gutter) and
+  // drops.
+  function spawnCornerDrip() {
+    if (!letters || !letters.corners.length) return;
+    if (letterBeadCount() >= dripCfg().maxBeads) return;
+    var c = letters.corners[(Math.random() * letters.corners.length) | 0];
+    if (c.y < view.y - 8 || c.y > view.y + view.h + 8) return;
+    addSplash({
+      x: c.x + c.side * pixel * (0.95 + Math.random() * 0.35),
+      y: c.y - pixel * 0.5,
+      vx: 0, vy: 0,
+      life: 99,
+      kind: 'bead',
+      letter: true,
+      corner: true,
+      side: c.side,
+      hang: 0.28 + Math.random() * 0.5
+    });
   }
 
   // Beads on solid ledges (kept from the obstacle behaviour).
   function slide(b) {
     var r = pixel * 1.5;
-    if (b.edge === 'top') {
+    if (b.ledge === 'top') {
       b.x -= 35 * STEP;
       if (b.x <= b.rect.left - r) {
         b.x = b.rect.left - r;
-        b.edge = 'left';
+        b.ledge = 'left';
       }
     } else {
       b.y += 55 * STEP;
@@ -528,8 +593,11 @@
     if (b.y > b.rect.bottom + r || b.life < 0.5) {
       b.kind = 'drip';
       b.rect = null;
+      b.letter = false;
       b.vx = -12;
       b.vy = 30;
+      b.life = 1.7;
+      dripsMade++;
     }
   }
 
@@ -557,11 +625,12 @@
       }
     }
 
-    if (letters && letters.lips.length) {
+    if (letters && letters.corners.length) {
       lipTimer -= STEP;
       if (lipTimer <= 0) {
-        spawnLipDrip();
-        lipTimer = 0.26 + Math.random() * 0.55;
+        spawnCornerDrip();
+        var cfg = dripCfg();
+        lipTimer = cfg.waitMin + Math.random() * (cfg.waitMax - cfg.waitMin);
       }
     }
 
@@ -569,24 +638,31 @@
       var p = splashes[j];
       p.life -= STEP;
       if (p.kind === 'bead') {
-        if (p.hang !== undefined) {
-          p.hang -= STEP;
-          if (p.hang <= 0) detachBead(p);
-        } else if (p.letter) {
-          slideLetter(p);
-        } else {
+        if (p.rect) {
           slide(p);
+        } else if (p.hang > 0) {
+          p.hang -= STEP;
+          if (p.hang <= 0) {
+            if (p.corner) detach(p);
+            // an edge bead with hang 0 starts sliding on the next step
+          }
+        } else if (p.run) {
+          p.y += p.slide * STEP;
+          if (p.y >= p.run.y1) {
+            p.y = p.run.y1;
+            detach(p);
+          }
         }
       } else {
         p.vx += (wind * 0.18 - p.vx) * STEP;
         p.vy += 340 * STEP;
         var px = p.x + p.vx * STEP;
         var py = p.y + p.vy * STEP;
-        if (!p.front && hitSegment(p.x, p.y, px, py)) p.life = 0;
+        if (p.kind === 'splash' && hitSegment(p.x, p.y, px, py)) p.life = 0;
         p.x = px;
         p.y = py;
       }
-      if (p.life <= 0 || outOfView(p.x, p.y) || (!p.front && insideAny(p.x, p.y))) splashes.splice(j, 1);
+      if (p.life <= 0 || outOfView(p.x, p.y) || insideAny(p.x, p.y)) splashes.splice(j, 1);
     }
   }
 
@@ -613,7 +689,6 @@
 
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (fctx) fctx.clearRect(0, 0, front.width, front.height);
     var i;
 
     for (i = 0; i < drops.length; i++) {
@@ -626,10 +701,15 @@
 
     for (i = 0; i < splashes.length; i++) {
       var p = splashes[i];
-      var c = p.front && fctx ? fctx : ctx;
-      c.fillStyle = palette[Math.min(3, Math.max(0, Math.floor(p.life * 8)))];
-      var drip = p.kind === 'drip';
-      plot(c, p.x, p.y, drip ? -p.vx * 0.025 : 0, drip ? -p.vy * 0.025 : 0, false);
+      if (p.kind === 'bead') {
+        // A bead is one bright drop; a hanging/sliding one wears a short tail.
+        ctx.fillStyle = palette[3];
+        plot(ctx, p.x, p.y, 0, p.hang > 0 || p.rect ? pixel * 0.9 : pixel * 0.4, false);
+      } else {
+        ctx.fillStyle = palette[Math.min(3, Math.max(0, Math.floor(p.life * 8)))];
+        var drip = p.kind === 'drip';
+        plot(ctx, p.x, p.y, drip ? -p.vx * 0.025 : 0, drip ? -p.vy * 0.025 : 0, false);
+      }
     }
 
     // Keep solid obstacle panels clean: rain stops at their edges.
@@ -682,7 +762,6 @@
     } else {
       running = false;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      if (fctx) fctx.clearRect(0, 0, front.width, front.height);
     }
   }
 
@@ -711,8 +790,8 @@
         if (records[i].attributeName === 'data-rain') rerun = true;
       }
       if (rerun) sync();
-      markDirty(); // palette (data-theme) and layout may have changed
-    }).observe(root, { attributes: true, attributeFilter: ['data-rain', 'data-theme'] });
+      markDirty(); // palette (data-theme), drip level and layout may have changed
+    }).observe(root, { attributes: true, attributeFilter: ['data-rain', 'data-theme', 'data-drips'] });
   }
 
   window.RAIN = {
@@ -727,11 +806,13 @@
         alive: alive,
         splashes: splashes.length,
         beads: letterBeadCount(),
-        letters: letters ? letters.rects.length : 0,
-        lips: letters ? letters.lips.length : 0,
+        falling: fallingCount(),
+        dripsMade: dripsMade,
+        drips: DRIP_LEVELS[root.dataset.drips] ? root.dataset.drips : 'normal',
+        edges: letters ? letters.edges.length : 0,
+        corners: letters ? letters.corners.length : 0,
         obstacles: rects.length,
         pixel: pixel,
-        front: !!fctx,
         palette: palette.slice(),
         reduced: reduced.matches
       };

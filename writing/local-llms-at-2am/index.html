@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-rain="on">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>local LLMs at 2 AM: triaging logs without shipping them to a cloud — ebin.alex</title>
+  <meta name="description" content="A 3-billion-parameter model on the same box as your logs is not a magic engineer — but it is a decent explainer. What logwise asks the model, what it deliberately never does, and when to ignore it.">
+  <meta name="author" content="Ebin Alex">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#040806" id="theme-color">
+  <script>
+    // Same remembered theme + rain choice as the hub, applied before first paint.
+    (function () {
+      var root = document.documentElement;
+      try {
+        var theme = localStorage.getItem('hub-theme');
+        if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+        var rain = localStorage.getItem('hub-rain');
+        if (rain === 'on' || rain === 'off') root.setAttribute('data-rain', rain);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="canonical" href="https://ebin-alex.github.io/writing/local-llms-at-2am/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="local LLMs at 2 AM: triaging logs without shipping them to a cloud — ebin.alex">
+  <meta property="og:description" content="A 3-billion-parameter model on the same box as your logs is not a magic engineer — but it is a decent explainer. What logwise asks the model, what it deliberately never does, and when to ignore it.">
+  <meta property="og:url" content="https://ebin-alex.github.io/writing/local-llms-at-2am/">
+  <meta property="og:image" content="https://ebin-alex.github.io/assets/og.png">
+  <meta property="article:published_time" content="2026-12-31">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="local LLMs at 2 AM: triaging logs without shipping them to a cloud — ebin.alex">
+  <meta name="twitter:description" content="A 3-billion-parameter model on the same box as your logs is not a magic engineer — but it is a decent explainer. What logwise asks the model, what it deliberately never does, and when to ignore it.">
+  <meta name="twitter:image" content="https://ebin-alex.github.io/assets/og.png">
+  <link rel="alternate" type="application/rss+xml" title="notes from the night shift" href="https://ebin-alex.github.io/writing/rss.xml">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../css/writing.css">
+</head>
+<body>
+  <canvas class="rain" id="rain-canvas" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <nav class="topnav" aria-label="Post">
+      <a href="../">← writing</a>
+      <a href="https://github.com/ebin-alex" rel="me noopener">github</a>
+    </nav>
+    <main>
+      <article>
+        <header class="post-head">
+          <p class="meta"><time datetime="2026-12-31">31 dec 2026</time> · 3 min read · <span class="tag">local-ai</span> <span class="tag">ollama</span> <span class="tag">logs</span> <span class="tag">privacy</span></p>
+          <h1>local LLMs at 2 AM: triaging logs without shipping them to a cloud</h1>
+          <p class="standfirst">A 3-billion-parameter model on the same box as your logs is not a magic engineer — but it is a decent explainer. What logwise asks the model, what it deliberately never does, and when to ignore it.</p>
+        </header>
+        <div class="prose">
+<p>Here's the uncomfortable question every &quot;AI for ops&quot; tool has to answer: what happens to the logs?</p>
+<p>Logs are the least glamorous and most sensitive data a company owns. They contain hostnames, internal IPs, usernames, stack traces, sometimes tokens that somebody debug-printed by accident. On a production fleet — the kind I spent thirteen months keeping alive — shipping that to a third-party API to get a summary is not a feature. It's an incident report you filed on purpose.</p>
+<p>That's the whole reason <a href="https://github.com/ebin-alex/logwise" rel="noopener">logwise</a> is built the way it is: the model, if you use one, runs on the same machine as the logs. <a href="https://ollama.com" rel="noopener">Ollama</a> on the box, <code>qwen2.5-coder:3b</code> in about <strong>4 GB of VRAM</strong>, and nothing — not a line, not a pattern, not a hostname — leaves the machine. It's safe for production, datacenters and privacy-sensitive environments by construction, not by a checkbox in a vendor's compliance PDF.</p>
+<h2>what actually goes to the model</h2>
+<p>Less than you'd think. The pipeline is:</p>
+<ol><li>logwise's <strong>heuristics</strong> read the raw log — journald or a plain file</li><li>they collapse it: same-shaped lines get folded into one pattern with a</li></ol>
+<p> count, anomalies get flagged (<code>error_spike</code>, <code>new_error</code>, <code>crash_loop</code>)</p>
+<ol><li>only then does the model see anything — the <em>collapsed</em> patterns and the</li></ol>
+<p> flagged anomalies, not the firehose</p>
+<p>So the model's job is explanation, never detection. The deterministic layer decides what matters; the LLM writes the paragraph about it. That split is the entire design, and I think it's the difference between a tool you trust at 2 AM and one you have to babysit.</p>
+<h2>what a 3B model is actually good for</h2>
+<ul><li><strong>summarising</strong> what it's handed — &quot;php-fpm upstream is refusing</li></ul>
+<p> connections, started around the 02:10 deploy&quot; is exactly its weight class</p>
+<ul><li><strong>guessing likely causes</strong> from a pattern a human would recognise with</li></ul>
+<p> three coffees</p>
+<ul><li><strong>suggesting the commands</strong> you were going to type anyway — `systemctl</li></ul>
+<p> status<code>, </code>journalctl --since<code>, </code>ss -s`</p>
+<p>And what it will happily get wrong:</p>
+<ul><li><strong>specifics it never saw</strong> — inventing a config path, a version number, or</li></ul>
+<p> a log line that doesn't exist, with total confidence</p>
+<ul><li><strong>deciding severity</strong> — that's what the deterministic thresholds are for</li><li><strong>being trusted unsupervised</strong> — the suggested commands are suggestions.</li></ul>
+<p> You read them, then you run them. Not the other way round.</p>
+<p>A small local model is a well-read junior that never sleeps and never escalates. Great at &quot;explain this to me&quot;, dangerous at &quot;fix it for me&quot;. The tool should be built so it can only ever do the first.</p>
+<h2>when to ignore the model entirely</h2>
+<p>logwise runs <strong>heuristics-only</strong> with no model at all — air-gapped boxes, customer environments where nothing gets installed, or 3 AM brain-fog where you just want the pattern counts. The AI step is optional plumbing, not the product.</p>
+<blockquote><p>If your log triage needs a model to tell you <em>that</em> something is wrong, your monitoring is broken. The model only earns its VRAM explaining <em>why</em>.</p></blockquote>
+<h2>the cost side, because someone will ask</h2>
+<p>~4 GB VRAM for <code>qwen2.5-coder:3b</code>. It runs on the GPU you already have, or slowly on CPU if you don't have one. There's no per-token billing, no rate limit at the worst possible moment, and no &quot;the AI feature is temporarily down&quot; during your outage. Local also means the privacy argument and the reliability argument are the same argument.</p>
+<p>Nothing in this stack is exotic — a models directory, a systemd unit, a Python CLI. The unglamorous local stuff is the part that survives contact with a real night shift.</p>
+        </div>
+        <footer class="endmatter">
+          <p class="byline">written by <strong>ebin.alex</strong> — devops engineer in kochi, in. <a href="../../about/">about me</a> · <a href="../../resume.pdf" download="Ebin-Alex-Resume.pdf">resume pdf</a></p>
+          <nav class="pager" aria-label="More posts">
+            <a href="../logwise/" rel="prev"><span class="dir" aria-hidden="true">←</span> i run 2,000 servers and still grep logs by hand — so i built logwise</a>
+            <a href="../job-hunted-with-python/" rel="next">how i job-hunted with a python pipeline and didn't get blacklisted <span class="dir" aria-hidden="true">→</span></a>
+          </nav>
+        </footer>
+      </article>
+    </main>
+    <footer>
+      <span class="foot-links">
+        <a href="../../">ebin.alex</a> <span class="sep" aria-hidden="true">·</span>
+        <a href="../../about/">about me</a> <span class="sep" aria-hidden="true">·</span>
+        <a href="../rss.xml">rss</a> <span class="sep" aria-hidden="true">·</span>
+        <a href="mailto:ebin@ebinalex.tech">ebin [at] ebinalex.tech</a>
+      </span>
+      <span class="switches">
+        <button type="button" class="switch amb-toggle" id="rain-toggle" role="switch" aria-checked="true" aria-label="Rain" title="Turn rain off"><span class="amb-icon" aria-hidden="true">☂</span> <span class="amb-text">rain on</span></button>
+        <span class="sep" aria-hidden="true">·</span>
+        <button type="button" class="switch amb-toggle" id="theme-toggle" role="switch" aria-checked="false" aria-label="Calm eyes — light theme" title="Switch to light mode"><span class="amb-icon" aria-hidden="true">☾</span> calm eyes</button>
+      </span>
+    </footer>
+  </div>
+
+  <script src="../../js/rain.js" defer></script>
+  <script src="../../js/appearance.js" defer></script>
+</body>
+</html>

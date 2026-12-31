@@ -6,18 +6,20 @@ drifting, alerting, and healing itself. No frameworks, no build step, no
 runtime network requests.
 
 ```
-index.html            one screen: nav, wordmark fallback SVG, rack canvas, rain + rain-front canvases, switch footer
-css/style.css         all styles (dark + "calm eyes" light theme, responsive, reduced-motion)
+index.html            one screen: nav, wordmark fallback SVG, rack canvas, rain canvas, switch footer
+css/style.css         hub styles (dark + "calm eyes" light theme, responsive, reduced-motion)
+css/writing.css       writing styles, shared by /writing/ and every post page
 js/pixel-font.js      hand-drawn 9-row pixel font + `ebin.alex` wordmark geometry
 js/rack.js            the Rack: 2,000-LED simulation, alerts, playbook sweeps, hover glow/ripple
-js/rain.js            pixel rain: wind, layers, collision with the wordmark's lit glyph cells, beads and letter drips
-js/appearance.js      footer switches: ☂ rain on/off, ☾ calm eyes (light theme) — shared by all three pages
+js/rain.js            pixel rain: wind, layers, glyph-cell collision, side-edge beads + corner drips behind the LEDs
+js/appearance.js      footer switches: ☂ rain on/off, ☾ calm eyes (light theme), ≋ drips calm/normal/busy (hub)
 tools/inline-svg.js   inlines pixel-font SVG paths into index.html
+tools/build-writing.js  renders writing/posts/*.md into post pages, the index list and rss.xml (zero deps)
 assets/favicon.svg    static green-LED favicon (rack.js swaps in a live PNG)
 assets/og.png         1200x630 social card (screenshot of the live page)
 about/                /about/: short personal page (projects, GitHub, brief experience), its heavy-rain rain.js + og.png
 work/index.html       tiny redirect: /work/ -> /about/ (keeps the old URL alive)
-writing/              placeholder writing index (notes from the night shift), themed + rain like the hub
+writing/              /writing/: index + writing/posts/*.md sources + generated post dirs + rss.xml
 resume.pdf            one-page resume PDF, downloaded from /about/ (source in ~/Resume/resume_devops.tex)
 ```
 
@@ -42,9 +44,10 @@ No npm install, no build. Opening `index.html` directly also works except
 | **Playbook** | Every ~11–18 s a sweep crosses the wordmark and flips everything behind it back to green; healed LEDs flash hot. **Click anywhere on the wordmark** to dispatch a sweep immediately. |
 | **Hover** | On fine pointers, moving over the wordmark lights a warm glow that follows the cursor across the LEDs; entering spawns a soft ripple ring that expands and fades (up to 3 at once). No DOM work per move — pure simulation state. Reduced motion parks the loop, so nothing animates. |
 | **Title & favicon** | Tab title and favicon follow the rack: green = operational, amber = warning, red = alerts. (The footer status line — `all systems operational · alerts N · resolved N` — was removed in rev 2026.12; the footer is contact + switches only. The sim, alerts and sweeps are unchanged.) |
-| **Rain** | Pixel rain on a low-res canvas *behind* the page (2–4 CSS px per rain pixel): angled streaks blow in from the top and right and gust across the screen. **The wordmark's lit glyph cells are the collision surface** — `js/rain.js` rebuilds the same cell grid as `PIXEL_FONT.layout('ebin.alex', 2)` × 4 plus the cursor (58×9 base cells, 78 row rects, 67 bottom lips) from `[data-rain-letters]` on `.stack`. Nothing is cleared out of the rain: drops pass through the gaps between letters and letter counters, and only hide behind opaque LED blocks (no rectangle hole, no upstream shadow). A hit on a letter splashes on the front canvas and can start a **bead that runs down the face of the stroke** and drips off its bottom edge; bottom lips also form and let go of the occasional drip on their own (up to 14 beads at once). Beads, splashes and drips are drawn on `#rain-front` (z-index 2, above the rack, `pointer-events: none`) so they're visible over the LEDs. `[data-rain-obstacle]` solid blocks still work as before for anything that wants one. `☂ rain on/off` in the footer toggles it (clears both canvases); the choice is remembered. |
+| **Rain** | Pixel rain on one low-res canvas *behind* the page (2–4 CSS px per rain pixel): angled streaks blow in from the top and right and gust across the screen. **The wordmark's lit glyph cells are the collision surface** — `js/rain.js` rebuilds the same cell grid as `PIXEL_FONT.layout('ebin.alex', 2)` × 4 plus the cursor (58×9 base cells, 78 row rects, 71 exposed side edges, 63 corner drip points) from `[data-rain-letters]` on `.stack`. Nothing is cleared out of the rain: drops pass through the gaps between letters and letter counters, and only hide behind opaque LED blocks (no rectangle hole, no upstream shadow). **Letter runoff is 2D side-dripping, drawn behind the LEDs**: a hit splashes just outside the face and can start a bead that runs down an exposed left/right edge (one rain pixel outside the stroke, in the gutter), then hangs and detaches at the bottom corner; bottom corners also let go of spontaneous drips on their own. There is no `#rain-front` canvas on the hub — because the rack canvas paints the opaque LED blocks on top, water never covers a letter, and a falling drip slips behind lower strokes. `[data-rain-obstacle]` solid blocks still work as before for anything that wants one. `☂ rain on/off` toggles it (clears the canvas); the choice is remembered. |
+| **Drips** | `≋ drips: calm \| normal \| busy` cycles the letter-drip amount (`DRIP_LEVELS` in `js/rain.js`): calm = up to 8 live letter beads, a corner release every 0.5–1.2 s, 25% of hits start a bead; normal = 14, 0.26–0.81 s, 38%; busy = 20, 0.15–0.5 s, 50%. Stored in `localStorage` (`hub-drips`), applied pre-paint via `data-drips` on `<html>`; applies to new beads immediately. Hub only (the other pages have no letter glyphs). |
 | **Calm eyes** | `☾ calm eyes` switches to the light theme: paper background, dark-green ink LEDs (separate LED ramps in `js/rack.js`), soft grey-green rain, darker footer links. `☀` in the footer switches back. Choice is remembered in `localStorage` (`hub-theme`), applied before first paint, and shared with `/about/` and `/writing/`. |
-| **Reduced motion** | With `prefers-reduced-motion: reduce` the rack canvas never starts (static SVG wordmark, solid pixels) and the rain stays parked with its switch disabled; the light/dark switch still works. |
+| **Reduced motion** | With `prefers-reduced-motion: reduce` the rack canvas never starts (static SVG wordmark, solid pixels) and the rain stays parked with the rain and drips buttons disabled; the light/dark switch still works. |
 | **No JS** | The pre-inlined SVG wordmark, nav pixel links and switches are real HTML; only the simulation, rain and switches need JS (the footer switch row is hidden by `<noscript>`). |
 
 Rendering: a low-res 2D canvas (one LED = one pixel, or a 2×2 dot with a dark
@@ -53,20 +56,24 @@ screens it drops to solid 1-pixel LEDs so the wordmark stays crisp. The canvas
 is `image-rendering: pixelated` and scaled by CSS. The loop only runs while the
 tab is visible, and steps at a fixed 60 Hz.
 
-Layering: the scene background lives on `body`; the rain canvas is fixed at
-`z-index: 0`; `.rack` sits at `z-index: 1`; the front rain canvas (`#rain-front`,
-letter beads/drips/splashes) at `z-index: 2`; the footer switches at
-`z-index: 3`. `.rack` is transparent and `.stack` carries `data-rain-letters`
-(not `data-rain-obstacle`), so there is no cleared rectangle — rain is only
-hidden where the rack canvas paints an opaque LED glyph.
+Layering: the scene background lives on `body` (flat `var(--bg)` + corner
+vignette — the old `--bg-glow` halo behind the wordmark was removed on the hub,
+rev 2026.12.31); the rain canvas is fixed at `z-index: 0`; `.rack` sits at
+`z-index: 1`; the footer switches at `z-index: 3`. `.rack` is transparent and
+`.stack` carries `data-rain-letters` (not `data-rain-obstacle`), so there is no
+cleared rectangle — rain and letter runoff are only hidden where the rack
+canvas paints an opaque LED glyph. The hub has no front canvas; `/about/` keeps
+its own `#rain-front` for the heavy downpour's text splashes.
 
 ## Edit the easy things
 
 - **Nav links / footer switches** → `index.html` (plain `<a href>`s and the
-  `#rain-toggle` / `#theme-toggle` buttons). Keep the `#rain-toggle`,
-  `#theme-toggle` ids and `.amb-*` classes — `js/appearance.js` drives them.
-  The landing page holds only nav + wordmark + the two switches; contact
-  details live on `/about/`.
+  `#rain-toggle` / `#theme-toggle` / `#drips-toggle` buttons). Keep the
+  `#rain-toggle`, `#theme-toggle` ids and `.amb-*` classes — `js/appearance.js`
+  drives them (the drips button is optional and only present on the hub).
+  The landing page holds only nav + wordmark + the three switches; contact
+  details live on `/about/`. Below 350px the switches drop their `·`
+  separators so all three stay on one footer line.
 - **Pacing** → `nextAlertAt`, `nextSweepAt`, the `alerts.length < 3` cap and
   `startSweep()` speed in `js/rack.js`.
 - **Colours** → `--led*`, `--warn`, `--alert`, `--bg*` in `css/style.css` and
@@ -76,18 +83,28 @@ hidden where the rack canvas paints an opaque LED glyph.
 - **Rain** → `js/rain.js`. Colours come from `--rain-dim/mid/bright/highlight`
   (dark + light blocks in `css/style.css`). Density is `dropCount()` (clamped
   45–320, one drop per 9,000 px²), pixel size is `pixelSize()` (2–6 CSS px),
-  wind/gust is in `step()`. Letter collision comes from `measureLetters()`
-  reading `PIXEL_FONT` + `[data-rain-letters]`; `MAX_LETTER_BEADS` (14),
-  the 0.26–0.81 s lip-drip timer and the 0.38 bead-on-hit chance in
-  `splash()` tune how much the letters drip. A solid block that rain should
-  splash on can still use `data-rain-obstacle`. Turn rain off by default by
-  changing `data-rain="on"` to `data-rain="off"` on `<html>` (or remove the
-  `#rain-canvas` / `#rain-front` elements, their CSS and the `js/rain.js`
-  script tag).
+  wind/gust is in `step()`. Letter collision + runoff geometry come from
+  `measureLetters()` reading `PIXEL_FONT` + `[data-rain-letters]` (rects,
+  exposed side edges, corner drip points). How much the letters drip is the
+  `DRIP_LEVELS` table at the top (`calm` / `normal` / `busy`: live bead cap,
+  corner-release gap, hit-to-bead chance), selected by `data-drips` on
+  `<html>`. Beads slide down side edges via `addEdgeBead()`/`step()` and turn
+  into drips in `detach()`; they are drawn on the same back canvas, one rain
+  pixel outside the lit cells, so LEDs occlude them. A solid block that rain
+  should splash on can still use `data-rain-obstacle`. Turn rain off by
+  default by changing `data-rain="on"` to `data-rain="off"` on `<html>` (or
+  remove the `#rain-canvas` element, its CSS and the `js/rain.js` script tag).
 - **Switches / remembered choices** → `js/appearance.js`; `localStorage` keys
-  are `hub-theme` (`dark` | `light`) and `hub-rain` (`on` | `off`). The inline
-  script in `<head>` of `index.html` (and `/about/`, `/writing/`) applies them
-  before first paint, so the three pages stay in sync both ways.
+  are `hub-theme` (`dark` | `light`), `hub-rain` (`on` | `off`) and for the hub
+  also `hub-drips` (`calm` | `normal` | `busy`). The inline script in `<head>`
+  of `index.html` (and `/about/`, `/writing/`, only theme + rain there) applies
+  them before first paint, so the three pages stay in sync both ways.
+- **Writing posts** → add `writing/posts/<slug>.md` (front matter: `title`,
+  `date`, `summary`, `tags`, `draft`, `order`), then `node
+  tools/build-writing.js`; commit the generated `writing/<slug>/` and
+  `writing/rss.xml` together with the source. `writing/index.html` and the
+  post template live in `tools/build-writing.js`; prose styling in
+  `css/writing.css`.
 - **Pixel glyphs / wordmark geometry** → `js/pixel-font.js`, then re-run:
 
   ```bash
@@ -153,16 +170,38 @@ hidden where the rack canvas paints an opaque LED glyph.
   Edit the `.tex` when the facts change, then recompile and copy. The older
   `~/Resume/*.tex` job-hunt variants still list HashRoot as current and were
   left untouched. PDF title/author metadata are set in the `.tex`.
+- `writing/` is the blog: `notes from the night shift`. **Posts are Markdown
+  files** in `writing/posts/<slug>.md` with YAML-ish front matter (`title`,
+  `date`, `summary`, `tags`, `draft: true|false`, `order`). Render them with:
+
+  ```bash
+  node tools/build-writing.js            # publish draft:false posts
+  node tools/build-writing.js --preview  # also render draft pages (noindex,
+                                         # DRAFT banner, linked from the queue)
+  ```
+
+  The generator (zero dependencies, like `inline-svg.js`) writes
+  `writing/<slug>/index.html` from one shared template, fills the
+  `latest` / `posts` / `queue` / `feed-note` blocks inside `writing/index.html`
+  between markers, and writes `writing/rss.xml` (RSS 2.0, published posts
+  only). A plain build also deletes draft directories left by a preview
+  build. Markdown subset: headings, paragraphs, bold/italic, inline code,
+  links, images (`![alt|caption](src)`), ordered/nested lists, blockquotes,
+  fenced code blocks (lang label), pipe tables, `---`, raw HTML — everything
+  HTML-escaped first, link URLs whitelisted. Read time is computed from word
+  count. Styles live in `css/writing.css`: same dark + calm-eyes tokens, dark
+  terminal-style code panels in both themes, `pre.code` scrollable and
+  keyboard-focusable. Post pages share the hub's `hub-theme` / `hub-rain`
+  pre-paint script and the rain/switch footer (`../../js/rain.js`,
+  `../../js/appearance.js`); each post links `../` (writing index),
+  `../../about/` and `../../resume.pdf`, plus prev/next pager.
+  Four posts are published (31 dec 2026): `leaving-hashroot`, `logwise`,
+  `local-llms-at-2am`, `job-hunted-with-python`. Draft a new post by adding a
+  file with `draft: true` and re-running — it shows up in the queue (and
+  renders locally with `--preview`) until you flip it to `draft: false`.
 - The earlier cinematic trial portfolio (copied from `~/Projects/portfolio`) was
   removed from the page long ago; that source directory is still on disk
   untouched.
-- `writing/` is an honest placeholder: `notes from the night shift` with a
-  queue of four drafted titles. It shares the hub's look: dark by default,
-  `calm eyes` light theme tokens, the same `hub-theme` / `hub-rain` pre-paint
-  script, a fixed `#rain-canvas` with `../js/rain.js` (plain rain — no letters
-  or obstacles on this page), and the `☂ rain on/off` · `☾ calm eyes` switches
-  driven by `../js/appearance.js`. Replace `writing/index.html` with real posts
-  (and add an RSS/Atom feed) when they exist.
 
 ## Deploy
 
@@ -213,23 +252,49 @@ google-chrome-stable --headless=new --no-sandbox --disable-gpu --hide-scrollbars
   them; hover glow + ripple verified via real (CDP) and synthetic pointer
   events. The terminal, footer contact lines, skip link and footer status line
   are gone (rev 2026.12.31); the landing page is nav + wordmark + switches.
+- Hub background: the `--bg-glow` halo layer is removed — computed
+  `background-image` is only the corner vignette (`rgba(0,0,0,0)` →
+  `rgba(0,0,0,0.55)`, 55%–100%) and the page is flat `#040806` (calm eyes
+  `#edf1e8`). `/about/` and `/writing/` were left with their halo.
 - `prefers-reduced-motion: reduce` keeps the static SVG, stops the loop, ignores
   clicks; turning reduced motion off starts the rack again. Verified on `/`,
-  `/about/` and `/writing/`: both rain canvases empty, rain switch disabled.
-- Rain (hub, rev 2026.12.31): `RAIN.status()` reports 78 letter rects,
-  67 bottom lips, 0 solid obstacles; up to 14 letter beads at once and live
-  `#rain-front` pixels while back-canvas drops stay alive (no cleared box, no
-  upstream shadow); switching to calm eyes swaps the palette
-  (`#d9e3da…#3d7a5c`); rain off clears **both** canvases and stops the loop.
-  No console errors, no external requests.
+  `/about/` and `/writing/`: rain canvas empty, rain switch disabled (plus the
+  drips button disabled on the hub).
+- Rain (hub, side-drip rev): only `#rain-canvas` and `#rack-canvas` exist (no
+  front canvas). `RAIN.status()` reports 78 letter rects, 71 exposed side
+  edges, 63 corner drip points, 0 solid obstacles, all 144 drops alive (no
+  cleared box, no upstream shadow). Drip levels measured over 5 s each after
+  clicking the footer button: calm = 47 drips made / max 8 beads, normal = 94 /
+  max 14, busy = 128 / max 20; button cycles normal → busy → calm → normal,
+  writes `hub-drips`, survives a reload pre-paint (busy restored with 20 beads
+  live). Calm-eyes swaps the palette (`#d9e3da…#3d7a5c`); rain off clears the
+  canvas (0 pixels) and stops the loop. Footer with three switches stays on one
+  line down to 320px (separators hidden < 350px). No console errors, no
+  external requests.
 - `/about/`: title/canonical/OG/Twitter URLs on `/about/`, `~/about $ whoami`
   kicker, one `h1`, unique ids, all local links 200, `/work/` redirects to
   `/about/`, no overflow at 320–1440, no console errors; theme/rain sync with
   the hub both ways. `about/og.png` regenerated.
 - `/writing/`: dark + calm eyes both render (bg `#040806` / `#edf1e8`), rain
-  canvas paints and clears on toggle, `hub-theme` / `hub-rain` shared with the
-  other pages, footer links to `../about/`, no overflow at 320–1440, no console
-  errors, no external requests.
+  canvas paints (113 drops at 1280×800) and clears on toggle, `hub-theme` /
+  `hub-rain` shared with the other pages, footer links to `../about/` and
+  `rss.xml`, no overflow at 320–1440, no console errors, no external requests.
+  Index: canonical + OG/Twitter meta, `link rel=alternate` for RSS, latest /
+  queue blocks filled by the generator, one `h1`.
+- Writing posts (published build): each of `leaving-hashroot`, `logwise`,
+  `local-llms-at-2am`, `job-hunted-with-python` renders at 1440×900 and
+  360×740 with no overflow; one `h1` per page; `og:type=article` +
+  `article:published_time` (2026-12-31), canonical `…/writing/<slug>/`, no
+  `noindex` / DRAFT banner; headings, code blocks (logwise 4, jobhunt 1 with
+  a wide pipeline block that scrolls inside the panel, `tabindex="0"` +
+  `aria-label`), the jobhunt pipe table and nested lists all render; no
+  `[TODO]` markers left; 0 console errors, 0 external requests; every
+  relative link 200 (`../`, `../../about/`, `../../resume.pdf`,
+  `../../js/rain.js`, `../../js/appearance.js`, `../rss.xml`); prev/next
+  pager links resolve; `rss.xml` served as `text/xml` with 4 items, valid
+  XML (minidom parse) and RFC-822 `pubDate`s. Index shows the `latest` card
+  (leaving-hashroot), all four posts, no queue, "subscribe via rss" note.
+  Rain runs on post pages with the shared `hub-rain` preference.
 - Text contrast on `#040806`: footer copy 8.9:1, labels 6.0:1, links 8.5:1, nav
   labels 4.9:1, hint 4.8:1. On `#edf1e8` (calm eyes): footer copy 8.9:1, labels
   5.3:1, links 5.7:1, nav labels 4.7:1, hint 4.8:1, warn/alert text 6.1:1 /
@@ -258,6 +323,8 @@ google-chrome-stable --headless=new --no-sandbox --disable-gpu --hide-scrollbars
 
 - No analytics, no cookies, no external fonts/CDNs, no images besides the
   favicon and OG cards. The whole hub is ~65 KB raw (~21 KB gzipped) + OG image.
-- No blog engine yet — `writing/` is a placeholder.
+- No blog engine beyond `tools/build-writing.js` — it is a zero-dependency
+  generator, not a framework; no per-post OG cards, no sitemap, no TOC, no
+  search (per choice).
 - No toolbox strip or role caption added to the landing/about pages (not
   requested); the hub meta description still says "Linux systems administrator".

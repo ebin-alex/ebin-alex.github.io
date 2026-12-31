@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>notes from the night shift</title>
+    <link>https://ebin-alex.github.io/writing/</link>
+    <description>Writing by Ebin Alex on Linux fleets, automation, and local-first AI. Postmortems, fleet stories, and things that broke at 2 AM.</description>
+    <language>en</language>
+    <lastBuildDate>Thu, 31 Dec 2026 05:58:57 GMT</lastBuildDate>
+    <item>
+      <title>leaving hashroot: what a 2,000-server fleet taught me</title>
+      <link>https://ebin-alex.github.io/writing/leaving-hashroot/</link>
+      <guid isPermaLink="true">https://ebin-alex.github.io/writing/leaving-hashroot/</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Thirteen months as a server admin on 2,000+ bare-metal machines at a 99.9% SLA — what the fleet taught me about monitoring, automation, and knowing when it&apos;s time to move on.</description>
+    </item>
+    <item>
+      <title>i run 2,000 servers and still grep logs by hand — so i built logwise</title>
+      <link>https://ebin-alex.github.io/writing/logwise/</link>
+      <guid isPermaLink="true">https://ebin-alex.github.io/writing/logwise/</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+      <description>logwise watches journald and plain log files, collapses ~50,000 lines into ~40 patterns with plain heuristics, and — only if you want — asks a local Ollama model for a plain-English root cause. Nothing leaves the machine.</description>
+    </item>
+    <item>
+      <title>local LLMs at 2 AM: triaging logs without shipping them to a cloud</title>
+      <link>https://ebin-alex.github.io/writing/local-llms-at-2am/</link>
+      <guid isPermaLink="true">https://ebin-alex.github.io/writing/local-llms-at-2am/</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+      <description>A 3-billion-parameter model on the same box as your logs is not a magic engineer — but it is a decent explainer. What logwise asks the model, what it deliberately never does, and when to ignore it.</description>
+    </item>
+    <item>
+      <title>how i job-hunted with a python pipeline and didn&apos;t get blacklisted</title>
+      <link>https://ebin-alex.github.io/writing/job-hunted-with-python/</link>
+      <guid isPermaLink="true">https://ebin-alex.github.io/writing/job-hunted-with-python/</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+      <description>jobhunt scrapes public boards, scores every posting against my profile, drafts one tailored email per match — and sends nothing until a human clicks approve. Rate-limited, deduplicated, one follow-up per application.</description>
+    </item>
+  </channel>
+</rss>
