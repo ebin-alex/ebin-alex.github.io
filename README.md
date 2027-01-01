@@ -12,6 +12,7 @@ css/writing.css       writing styles, shared by /writing/ and every post page
 js/pixel-font.js      hand-drawn 9-row pixel font + `ebin.alex` wordmark geometry
 js/rack.js            the Rack: 2,000-LED simulation, alerts, playbook sweeps, hover glow/ripple
 js/rain.js            pixel rain: wind, layers, coverage scheduler, ghost drops behind the letters, glyph-cell collision, side-edge beads + corner drips
+js/rain-handoff.js    sessionStorage handoff shared by js/rain.js and about/rain.js: reload + page switches keep the same storm going
 js/appearance.js      footer switches: ☂ rain on/off, ☾ calm eyes (light theme), ≋ intensity: calm/normal/busy (hub)
 tools/inline-svg.js   inlines pixel-font SVG paths into index.html
 tools/build-writing.js  renders writing/posts/*.md into post pages, the index list and rss.xml (zero deps)
@@ -44,7 +45,7 @@ No npm install, no build. Opening `index.html` directly also works except
 | **Playbook** | Every ~11–18 s a sweep crosses the wordmark and flips everything behind it back to green; healed LEDs flash hot. **Click anywhere on the wordmark** to dispatch a sweep immediately. |
 | **Hover** | On fine pointers, moving over the wordmark lights a warm glow that follows the cursor across the LEDs; entering spawns a soft ripple ring that expands and fades (up to 3 at once). No DOM work per move — pure simulation state. Reduced motion parks the loop, so nothing animates. |
 | **Title & favicon** | Tab title and favicon follow the rack: green = operational, amber = warning, red = alerts. (The footer status line — `all systems operational · alerts N · resolved N` — was removed in rev 2026.12; the footer is contact + switches only. The sim, alerts and sweeps are unchanged.) |
-| **Rain** | Pixel rain on one low-res canvas *behind* the page (2–4 CSS px per rain pixel): angled streaks blow in from the top and right and gust across the screen. **The wordmark's lit glyph cells are the collision surface** — `js/rain.js` rebuilds the same cell grid as `PIXEL_FONT.layout('ebin.alex', 2)` × 4 plus the cursor (58×9 base cells, 78 row rects, 71 exposed side edges, 63 corner drip points) from `[data-rain-letters]` on `.stack`. Nothing is cleared out of the rain: drops pass through the gaps between letters and letter counters, and only hide behind opaque LED blocks (no rectangle hole, no upstream shadow). **Letter runoff is 2D side-dripping, drawn behind the LEDs**: a hit splashes just outside the face and can start a bead that runs down an exposed left/right edge (one rain pixel outside the stroke, in the gutter), then hangs and detaches at the bottom corner; bottom corners also let go of spontaneous drips on their own. There is no `#rain-front` canvas on the hub — because the rack canvas paints the opaque LED blocks on top, water never covers a letter, and a falling drip slips behind lower strokes. `[data-rain-obstacle]` solid blocks still work as before for anything that wants one. **Coverage is scheduled, not random**: the viewport is divided into a coarse target grid and each respawned drop is aimed through the stalest cell, entering just outside the top or right edge along the real wind path (`buildTargets()` / `pickTarget()` / `aimTarget()`). **Only a portion of the drops are "ghosts"** (`GHOST_SHARE`, ≈40%): a ghost whose path crosses the wordmark flies *behind* the LEDs without splashing and emerges below, keeping the lower half and the bottom corners wet. The other drops collide with the letters, splash and die there, feeding the beads and drips — so the wordmark is visibly rained on instead of reading as transparent. A target is only credited as covered when the aimed drop can actually reach it (a solid drop aimed below the letters covers nothing there). Visible rain (counting only pixels not hidden by `#rack-canvas`) covers ≥85% of 24px cells in every rolling 5-second window at `normal` — measured 98.2–99.7% overall across 320–1440 (corner-BL 99–100%, corner-BR 87.5–97%); `busy` ≈99.4%, `calm` ≈96.7% (lighter by design, no gate). `RAIN.status()` reports `targets`, `aimed`, `ghosts` and `level`. `☂ rain on/off` toggles it (clears the canvas); the choice is remembered. |
+| **Rain** | Pixel rain on one low-res canvas *behind* the page (2–4 CSS px per rain pixel): angled streaks blow in from the top and right and gust across the screen. **The wordmark's lit glyph cells are the collision surface** — `js/rain.js` rebuilds the same cell grid as `PIXEL_FONT.layout('ebin.alex', 2)` × 4 plus the cursor (58×9 base cells, 78 row rects, 71 exposed side edges, 63 corner drip points) from `[data-rain-letters]` on `.stack`. Nothing is cleared out of the rain: drops pass through the gaps between letters and letter counters, and only hide behind opaque LED blocks (no rectangle hole, no upstream shadow). **Letter runoff is 2D side-dripping, drawn behind the LEDs**: a hit splashes just outside the face and can start a bead that runs down an exposed left/right edge (one rain pixel outside the stroke, in the gutter), then hangs and detaches at the bottom corner; bottom corners also let go of spontaneous drips on their own. There is no `#rain-front` canvas on the hub — because the rack canvas paints the opaque LED blocks on top, water never covers a letter, and a falling drip slips behind lower strokes. `[data-rain-obstacle]` solid blocks still work as before for anything that wants one. **Coverage is scheduled, not random**: the viewport is divided into a coarse target grid and each respawned drop is aimed through the stalest cell, entering just outside the top or right edge along the real wind path (`buildTargets()` / `pickTarget()` / `aimTarget()`). **Only a portion of the drops are "ghosts"** (`GHOST_SHARE`, ≈40%): a ghost whose path crosses the wordmark flies *behind* the LEDs without splashing and emerges below, keeping the lower half and the bottom corners wet. The other drops collide with the letters, splash and die there, feeding the beads and drips — so the wordmark is visibly rained on instead of reading as transparent. A target is only credited as covered when the aimed drop can actually reach it (a solid drop aimed below the letters covers nothing there). Visible rain (counting only pixels not hidden by `#rack-canvas`) covers ≥85% of 24px cells in every rolling 5-second window at `normal` — measured 98.2–99.7% overall across 320–1440 (corner-BL 99–100%, corner-BR 87.5–97%); `busy` ≈99.4%, `calm` ≈96.7% (lighter by design, no gate). `RAIN.status()` reports `targets`, `aimed`, `ghosts` and `level`. **Continuous across reloads and page switches**: live drops + the gust clock are snapshotted to `sessionStorage` on `pagehide` and every 60 frames, then adopted by the next page (same tab, fresh ≤4 s) and fast-forwarded by the navigation delay — hub, `/writing/` and posts share `js/rain.js`, `/about/` shares the same key, so the whole site feels like one storm. A cold start places the whole sky on screen before the first frame (no fill-in wave from the edges). `RAIN.status()` also reports `warmed`, `restored` and `restoredCount`. `☂ rain on/off` toggles it (clears the canvas); the choice is remembered. |
 | **Intensity** | `≋ intensity: calm \| normal \| busy` cycles one control that scales the rain and its dripping together (`DRIP_LEVELS` in `js/rain.js`): calm = 0.65× drops, up to 8 live letter beads, a corner release every 0.5–1.2 s, 25% of hits start a bead; normal = 1×, 14, 0.26–0.81 s, 38%; busy = 1.35×, 20, 0.15–0.5 s, 50%. Clicking changes the live population smoothly — extra drops enter from the edges, surplus ones fly out and are only then removed (no streak pops off mid-screen). Stored in `localStorage` (`hub-drips`), applied pre-paint via `data-drips` on `<html>`. Hub only (the other pages have no letter glyphs; `/about/` keeps its own fixed downpour). |
 | **Calm eyes** | `☾ calm eyes` switches to the light theme: paper background, dark-green ink LEDs (separate LED ramps in `js/rack.js`), soft grey-green rain, darker footer links. `☀` in the footer switches back. Choice is remembered in `localStorage` (`hub-theme`), applied before first paint, and shared with `/about/` and `/writing/`. |
 | **Reduced motion** | With `prefers-reduced-motion: reduce` the rack canvas never starts (static SVG wordmark, solid pixels) and the rain stays parked with the rain and intensity buttons disabled; the light/dark switch still works. |
@@ -101,8 +102,18 @@ its own `#rain-front` for the heavy downpour's text splashes.
   right border. `GHOST_SHARE` sets how many drops may pass behind the letters
   without splashing (the rest die on the glyphs); a ghost still collides with
   solid `data-rain-obstacle` blocks. When no path is found it falls back to
-  uniform top/right entry. `RAIN.status()` reports `targets` (cell count),
-  `aimed`, `ghosts` and `level`. Turn rain off by
+  uniform top/right entry. **Continuity** lives in `hydrate()` /
+  `capture()` / `saveHandoff()` plus the shared `js/rain-handoff.js`
+  (`window.RAIN_HANDOFF`, key `hub-rain-handoff`): first layout adopts a
+  fresh handoff (viewport-relative drop positions, speed/length/layer/ghost
+  flags, gust clock) or fills the sky in place via `placeWarm()`; while
+  running a snapshot is saved every 60 frames, on `pagehide` and when the
+  tab hides. `about/rain.js` loads the same helper before its own script and
+  implements the same three functions with its own drop shape, so switching
+  between `/about/` and the rest of the site keeps the storm going. Blocked
+  storage fails soft to the cold start. `RAIN.status()` reports `targets`
+  (cell count), `aimed`, `ghosts`, `level`, `warmed`, `restored` and
+  `restoredCount`. Turn rain off by
   default by changing `data-rain="on"` to `data-rain="off"` on `<html>` (or
   remove the `#rain-canvas` element, its CSS and the `js/rain.js` script tag).
 - **Switches / remembered choices** → `js/appearance.js`; `localStorage` keys
@@ -142,7 +153,10 @@ its own `#rain-front` for the heavy downpour's text splashes.
   and X. There is no availability badge, status card or recruiting copy
   anywhere on the page (or in its meta/OG/Twitter descriptions).
 - `about/rain.js` is a fork of the hub's rain for a **heavy downpour** in the
-  spirit of vaxry.net (the hub keeps its calmer `js/rain.js` untouched). One
+  spirit of vaxry.net (the hub keeps its calmer `js/rain.js` untouched). It
+  loads the shared `../js/rain-handoff.js` too, so arriving from or leaving
+  to the hub / writing pages carries the storm across (extra `place()` drops
+  fill the heavier sky in place; fewer slots drop the surplus). One
   drop per ~650 low-res pixels, clamped 65–430 (≈221 drops at 1440×900 vs 45–320
   before). **Motion matches vaxry.net's storm**: speeds are low-res pixels per
   second scaled by the rain pixel size — wind `(-310 ± (sin·.5 + sin·.25)·75)·1.3`
@@ -206,8 +220,8 @@ its own `#rain-front` for the heavy downpour's text splashes.
   count. Styles live in `css/writing.css`: same dark + calm-eyes tokens, dark
   terminal-style code panels in both themes, `pre.code` scrollable and
   keyboard-focusable. Post pages share the hub's `hub-theme` / `hub-rain`
-  pre-paint script and the rain/switch footer (`../../js/rain.js`,
-  `../../js/appearance.js`); each post links `../` (writing index),
+  pre-paint script and the rain/switch footer (`../../js/rain-handoff.js`,
+  `../../js/rain.js`, `../../js/appearance.js`); each post links `../` (writing index),
   `../../about/` and `../../resume.pdf`, plus prev/next pager.
   Four posts are published (31 dec 2026): `leaving-hashroot`, `logwise`,
   `local-llms-at-2am`, `job-hunted-with-python`. Draft a new post by adding a
@@ -343,7 +357,8 @@ google-chrome-stable --headless=new --no-sandbox --disable-gpu --hide-scrollbars
   `aria-label`), the jobhunt pipe table and nested lists all render; no
   `[TODO]` markers left; 0 console errors, 0 external requests; every
   relative link 200 (`../`, `../../about/`, `../../resume.pdf`,
-  `../../js/rain.js`, `../../js/appearance.js`, `../rss.xml`); prev/next
+  `../../js/rain-handoff.js`, `../../js/rain.js`, `../../js/appearance.js`,
+  `../rss.xml`); prev/next
   pager links resolve; `rss.xml` served as `text/xml` with 4 items, valid
   XML (minidom parse) and RFC-822 `pubDate`s. Index shows the `latest` card
   (leaving-hashroot), all four posts, no queue, "subscribe via rss" note.
@@ -357,7 +372,8 @@ google-chrome-stable --headless=new --no-sandbox --disable-gpu --hide-scrollbars
   control ≥44px tall; one `h1`, unique ids, no missing anchors; all local links
   200 (`../`, `../resume.pdf`, `../writing/`, `#main`); no console errors or
   failed requests; no runtime requests besides `about/rain.js`,
-  `js/appearance.js` and the favicon; rain toggle clears both canvases,
+  `../js/rain-handoff.js`, `../js/appearance.js` and the favicon; rain
+  toggle clears both canvases,
   `hub-theme` / `hub-rain` sync with the hub both ways; reduced motion parks
   rain (0 pixels on both canvases), disables its switch and stops the cursor
   blink. Downpour at 1440×900: all 221 drops stay alive (text never kills or

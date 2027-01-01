@@ -17,6 +17,11 @@
  * Colours come from CSS custom properties so the theme owns the look:
  *   --rain-dim, --rain-mid, --rain-bright, --rain-highlight
  *
+ * Continuity: live drops are handed off between reloads and page loads
+ * through sessionStorage (see ../js/rain-handoff.js, shared with the rack's
+ * rain.js), so switching between /about/ and the rest of the site keeps the
+ * same storm going.
+ *
  * Parks itself when <html data-rain="off">, under prefers-reduced-motion,
  * and in hidden tabs. No dependencies.
  */
@@ -35,6 +40,11 @@
   var MAX_SPLASHES = 180;
   var PALETTE_VARS = ['--rain-dim', '--rain-mid', '--rain-bright', '--rain-highlight'];
   var PALETTE_FALLBACK = ['#0a2e1f', '#145239', '#2a8f5e', '#7fe3ad'];
+
+  // Continuity: while running, a handoff snapshot is saved every SAVE_EVERY
+  // frames (and on pagehide). A cold start already fills the sky in place
+  // (place(d, true)), so there is nothing to pre-roll.
+  var SAVE_EVERY = 60;
 
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -55,6 +65,10 @@
   var last = 0;
   var dirty = true;         // layout / palette need a refresh
   var frames = 0;
+  var warmed = false;       // first layout done (handoff adopted or warm start)
+  var restored = false;     // that first layout adopted a fresh handoff
+  var restoredCount = 0;    // how many drops came from that snapshot
+  var savedFrame = 0;       // frame count at the last periodic snapshot
 
   /* ---------- geometry ---------- */
 
@@ -296,12 +310,19 @@
         alive: false
       });
     }
-    for (i = 0; i < drops.length; i++) {
-      var d = drops[i];
-      steer(d);
-      if (!d.alive || outOfView(d.x, d.y) || insideSolid(d.x, d.y) ||
-          (moved && hitUpstream(d.x, d.y, d.vx, d.vy))) {
-        place(d, true);
+    if (!warmed) {
+      // First layout: adopt the previous page's storm if it is fresh, or
+      // fill the sky in place. Respawns and resizes take the normal path.
+      warmed = true;
+      hydrate();
+    } else {
+      for (i = 0; i < drops.length; i++) {
+        var d = drops[i];
+        steer(d);
+        if (!d.alive || outOfView(d.x, d.y) || insideSolid(d.x, d.y) ||
+            (moved && hitUpstream(d.x, d.y, d.vx, d.vy))) {
+          place(d, true);
+        }
       }
     }
 
@@ -344,6 +365,84 @@
         return;
       }
     }
+  }
+
+  /* ---------- warm start / handoff ---------- */
+
+  // Snapshot the live drops for the next page (viewport-relative CSS px).
+  function capture() {
+    // Also called while parked (tab hidden / navigating away), when `running`
+    // is already false but the frozen drops are still the right state to hand
+    // over.
+    if (!warmed || !view.w) return null;
+    var list = [];
+    for (var i = 0; i < drops.length; i++) {
+      var d = drops[i];
+      if (!d.alive) continue;
+      var rx = d.x - view.x;
+      var ry = d.y - view.y;
+      if (rx < -80 || rx > view.w + 80 || ry < -80 || ry > view.h + 80) continue;
+      list.push([
+        Math.round(rx * 10) / 10,
+        Math.round(ry * 10) / 10,
+        Math.round(d.speed * 100) / 100,
+        Math.round(d.length * 10) / 10,
+        d.layer,
+        0
+      ]);
+    }
+    if (!list.length) return null;
+    return { time: Math.round(time * 100) / 100, w: view.w, h: view.h, drops: list };
+  }
+
+  function saveHandoff() {
+    if (!window.RAIN_HANDOFF) return;
+    var snap = capture();
+    if (snap) window.RAIN_HANDOFF.save(snap);
+  }
+
+  // First layout only. Adopt a fresh handoff from the previous page and
+  // fast-forward by the navigation delay; otherwise fill the sky in place,
+  // like the original first-layout behaviour.
+  function hydrate() {
+    restored = false;
+    restoredCount = 0;
+    var snap = window.RAIN_HANDOFF ? window.RAIN_HANDOFF.load() : null;
+    var i, k;
+    if (snap) {
+      var stepBack = Math.min(1.5, snap.age / 1000);
+      if (typeof snap.time === 'number' && isFinite(snap.time) &&
+          snap.time >= 0 && snap.time < 1e7) {
+        time = snap.time;
+      }
+      var di = 0;
+      for (i = 0; i < snap.drops.length && di < drops.length; i++) {
+        var s = snap.drops[i];
+        if (!Array.isArray(s) || s.length < 5) continue;
+        var x = view.x + (+s[0]);
+        var y = view.y + (+s[1]);
+        if (!isFinite(x) || !isFinite(y)) continue;
+        if (insideSolid(x, y) || outOfView(x, y)) continue;
+        var d = drops[di++];
+        d.x = x;
+        d.y = y;
+        d.speed = Math.min(1.3, Math.max(0.7, (+s[2]) || 0.85));
+        d.length = Math.min(22, Math.max(5, (+s[3]) || 10));
+        d.layer = s[4] === 0 || s[4] === 2 ? s[4] : 1;
+        d.hitId = 0;
+        d.alive = true;
+        steer(d);
+      }
+      if (di > 0) {
+        restored = true;
+        restoredCount = di;
+        for (i = di; i < drops.length; i++) place(drops[i], true);
+        var steps = Math.round(stepBack / STEP);
+        for (i = 0; i < steps; i++) step();
+        return;
+      }
+    }
+    for (k = 0; k < drops.length; k++) place(drops[k], true);
   }
 
   /* ---------- splashes, beads, drips ---------- */
@@ -562,6 +661,10 @@
     }
     render();
     frames++;
+    if (warmed && frames - savedFrame >= SAVE_EVERY) {
+      savedFrame = frames;
+      saveHandoff();
+    }
     raf = requestAnimationFrame(frame);
   }
 
@@ -580,6 +683,7 @@
       running = false;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       if (fctx) fctx.clearRect(0, 0, front.width, front.height);
+      saveHandoff(); // tab hidden / navigating away: freeze the storm for the next page
     }
   }
 
@@ -594,6 +698,7 @@
   window.addEventListener('resize', markDirty);
   window.addEventListener('orientationchange', markDirty);
   window.addEventListener('load', markDirty);
+  window.addEventListener('pagehide', saveHandoff);
   if (window.ResizeObserver) {
     var ro = new ResizeObserver(markDirty);
     ro.observe(document.documentElement);
@@ -614,13 +719,21 @@
   window.RAIN = {
     status: function () {
       var alive = 0;
-      for (var i = 0; i < drops.length; i++) if (drops[i].alive) alive++;
+      var sample = [];
+      for (var i = 0; i < drops.length; i++) {
+        if (!drops[i].alive) continue;
+        alive++;
+        if (sample.length < 5) {
+          sample.push([Math.round(drops[i].x - view.x), Math.round(drops[i].y - view.y)]);
+        }
+      }
       return {
         running: running,
         enabled: shouldRun(),
         frames: frames,
         drops: drops.length,
         alive: alive,
+        sample: sample,
         splashes: splashes.length,
         frontSplashes: splashes.filter(function (p) { return p.front; }).length,
         frontDrops: drops.filter(function (d) { return d.layer === 2; }).length,
@@ -628,6 +741,9 @@
         pixel: pixel,
         obstacles: rects.length,
         palette: palette.slice(),
+        warmed: warmed,
+        restored: restored,
+        restoredCount: restoredCount,
         reduced: reduced.matches
       };
     }

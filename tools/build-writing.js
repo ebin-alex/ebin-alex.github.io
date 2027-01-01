@@ -427,6 +427,7 @@ ${post.html}
     </footer>
   </div>
 
+  <script src="../../js/rain-handoff.js" defer></script>
   <script src="../../js/rain.js" defer></script>
   <script src="../../js/appearance.js" defer></script>
 </body>

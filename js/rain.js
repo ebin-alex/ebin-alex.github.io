@@ -26,6 +26,11 @@
  * Colours come from CSS custom properties so the theme owns the look:
  *   --rain-dim, --rain-mid, --rain-bright, --rain-highlight
  *
+ * Continuity: live drops are handed off between reloads and page loads
+ * through sessionStorage (see js/rain-handoff.js), and a cold start places
+ * the whole sky on screen before the first frame so the rain is already
+ * mid-fall instead of filling in from the entry edges.
+ *
  * Parks itself when <html data-rain="off">, under prefers-reduced-motion,
  * and in hidden tabs. No dependencies.
  */
@@ -61,6 +66,11 @@
   // and drips — so the wordmark is visibly rained on, not transparent.
   var GHOST_SHARE = 0.4;
 
+  // Continuity: while running, a handoff snapshot is saved every SAVE_EVERY
+  // frames (and on pagehide); a cold start places the whole sky on screen
+  // before the first frame instead of filling in from the entry edges.
+  var SAVE_EVERY = 60;
+
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   var view = { x: 0, y: 0, w: 1, h: 1 };
@@ -89,6 +99,10 @@
   var targetW = 0;          // viewport size the targets were built for
   var targetH = 0;
   var aimed = 0;            // drops spawned on a coverage target
+  var warmed = false;       // first layout done (handoff adopted or warm start)
+  var restored = false;     // that first layout adopted a fresh handoff
+  var restoredCount = 0;    // how many drops came from that snapshot
+  var savedFrame = 0;       // frame count at the last periodic snapshot
 
   function dripCfg() {
     return DRIP_LEVELS[root.dataset.drips] || DRIP_LEVELS.normal;
@@ -438,12 +452,19 @@
         retire: false
       });
     }
-    for (i = 0; i < drops.length; i++) {
-      var d = drops[i];
-      steer(d);
-      if (!d.alive || outOfView(d.x, d.y) || insideAny(d.x, d.y) ||
-          (moved && hitUpstream(d.x, d.y, d.vx, d.vy))) {
-        place(d);
+    if (!warmed) {
+      // First layout: adopt the previous page's storm if it is fresh, or
+      // warm the sky up in place. Respawns and resizes take the normal path.
+      warmed = true;
+      hydrate();
+    } else {
+      for (i = 0; i < drops.length; i++) {
+        var d = drops[i];
+        steer(d);
+        if (!d.alive || outOfView(d.x, d.y) || insideAny(d.x, d.y) ||
+            (moved && hitUpstream(d.x, d.y, d.vx, d.vy))) {
+          place(d);
+        }
       }
     }
 
@@ -596,6 +617,123 @@
     }
     steer(d);
     d.alive = !hitUpstream(d.x, d.y, d.vx, d.vy);
+  }
+
+  /* ---------- warm start / handoff ---------- */
+
+  // Is (x, y) inside a solid obstacle or a lit glyph? Used to pick sane
+  // warm-start spots and to reject restored drops that would start inside
+  // the wordmark.
+  function insideDrop(x, y) {
+    for (var i = 0; i < dropRects.length; i++) {
+      var r = dropRects[i];
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+    }
+    return false;
+  }
+
+  // Put a drop somewhere on screen (warm start / handoff fill) instead of at
+  // the entry edges, so the sky is full from the first frame.
+  function placeWarm(d) {
+    d.alive = false;
+    d.retire = false;
+    d.through = false;
+    for (var attempt = 0; attempt < 5; attempt++) {
+      d.x = view.x + Math.random() * view.w;
+      d.y = view.y + Math.random() * view.h;
+      if (insideDrop(d.x, d.y)) continue;
+      steer(d);
+      if (!hitUpstream(d.x, d.y, d.vx, d.vy)) {
+        d.alive = true;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Snapshot the live drops for the next page (viewport-relative CSS px).
+  function capture() {
+    // Also called while parked (tab hidden / navigating away), when `running`
+    // is already false but the frozen drops are still the right state to hand
+    // over.
+    if (!warmed || !view.w) return null;
+    var list = [];
+    for (var i = 0; i < drops.length; i++) {
+      var d = drops[i];
+      if (!d.alive || d.retire) continue;
+      var rx = d.x - view.x;
+      var ry = d.y - view.y;
+      if (rx < -80 || rx > view.w + 80 || ry < -80 || ry > view.h + 80) continue;
+      list.push([
+        Math.round(rx * 10) / 10,
+        Math.round(ry * 10) / 10,
+        Math.round(d.speed * 100) / 100,
+        Math.round(d.length * 10) / 10,
+        d.layer,
+        (d.through ? 1 : 0) | (d.ghost ? 2 : 0)
+      ]);
+    }
+    if (!list.length) return null;
+    return { time: Math.round(time * 100) / 100, w: view.w, h: view.h, drops: list };
+  }
+
+  function saveHandoff() {
+    if (!window.RAIN_HANDOFF) return;
+    var snap = capture();
+    if (snap) window.RAIN_HANDOFF.save(snap);
+  }
+
+  // First layout only. If the previous page (or the same page before a
+  // reload) left a fresh snapshot, continue its drops and gust clock,
+  // fast-forwarding by the navigation delay. Otherwise put the whole sky on
+  // screen at once so the first frame is already mid-fall, not an empty
+  // screen filling in from the edges.
+  function hydrate() {
+    restored = false;
+    restoredCount = 0;
+    var snap = window.RAIN_HANDOFF ? window.RAIN_HANDOFF.load() : null;
+    var i, k;
+    if (snap) {
+      var stepBack = Math.min(1.5, snap.age / 1000);
+      if (typeof snap.time === 'number' && isFinite(snap.time) &&
+          snap.time >= 0 && snap.time < 1e7) {
+        time = snap.time;
+      }
+      var di = 0;
+      for (i = 0; i < snap.drops.length && di < drops.length; i++) {
+        var s = snap.drops[i];
+        if (!Array.isArray(s) || s.length < 5) continue;
+        var x = view.x + (+s[0]);
+        var y = view.y + (+s[1]);
+        if (!isFinite(x) || !isFinite(y)) continue;
+        if (insideDrop(x, y) || outOfView(x, y)) continue;
+        var d = drops[di++];
+        d.x = x;
+        d.y = y;
+        d.speed = Math.min(1.3, Math.max(0.7, (+s[2]) || 0.85));
+        d.length = Math.min(22, Math.max(5, (+s[3]) || 10));
+        d.layer = s[4] === 0 || s[4] === 2 ? s[4] : 1;
+        var flags = s[5] | 0;
+        d.through = !!(flags & 1) && !!letters;
+        d.ghost = !!(flags & 2);
+        d.retire = false;
+        d.alive = true;
+        steer(d);
+      }
+      if (di > 0) {
+        restored = true;
+        restoredCount = di;
+        for (i = di; i < drops.length; i++) {
+          if (!placeWarm(drops[i])) place(drops[i]);
+        }
+        var steps = Math.round(stepBack / STEP);
+        for (i = 0; i < steps; i++) step();
+        return;
+      }
+    }
+    for (k = 0; k < drops.length; k++) {
+      if (!placeWarm(drops[k])) place(drops[k]);
+    }
   }
 
   /* ---------- splashes, side beads, corner drips ---------- */
@@ -908,6 +1046,10 @@
     }
     render();
     frames++;
+    if (warmed && frames - savedFrame >= SAVE_EVERY) {
+      savedFrame = frames;
+      saveHandoff();
+    }
     raf = requestAnimationFrame(frame);
   }
 
@@ -925,6 +1067,7 @@
     } else {
       running = false;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      saveHandoff(); // tab hidden / navigating away: freeze the storm for the next page
     }
   }
 
@@ -940,6 +1083,7 @@
   window.addEventListener('orientationchange', markDirty);
   window.addEventListener('scroll', markDirty, { passive: true });
   window.addEventListener('load', markDirty);
+  window.addEventListener('pagehide', saveHandoff);
   if (window.ResizeObserver) {
     var ro = new ResizeObserver(markDirty);
     ro.observe(document.documentElement);
@@ -961,10 +1105,14 @@
     status: function () {
       var alive = 0;
       var ghosts = 0;
+      var sample = [];
       for (var i = 0; i < drops.length; i++) {
         if (!drops[i].alive) continue;
         alive++;
         if (drops[i].through && drops[i].ghost) ghosts++;
+        if (sample.length < 5) {
+          sample.push([Math.round(drops[i].x - view.x), Math.round(drops[i].y - view.y)]);
+        }
       }
       var lvl = DRIP_LEVELS[root.dataset.drips] ? root.dataset.drips : 'normal';
       return {
@@ -974,6 +1122,7 @@
         drops: drops.length,
         alive: alive,
         ghosts: ghosts,
+        sample: sample,
         level: lvl,
         splashes: splashes.length,
         beads: letterBeadCount(),
@@ -987,6 +1136,9 @@
         aimed: aimed,
         pixel: pixel,
         palette: palette.slice(),
+        warmed: warmed,
+        restored: restored,
+        restoredCount: restoredCount,
         reduced: reduced.matches
       };
     }
