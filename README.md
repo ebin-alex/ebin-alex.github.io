@@ -223,8 +223,9 @@ its own `#rain-front` for the heavy downpour's text splashes.
   pre-paint script and the rain/switch footer (`../../js/rain-handoff.js`,
   `../../js/rain.js`, `../../js/appearance.js`); each post links `../` (writing index),
   `../../about/` and `../../resume.pdf`, plus prev/next pager.
-  Four posts are published (31 dec 2026): `leaving-hashroot`, `logwise`,
-  `local-llms-at-2am`, `job-hunted-with-python`. Draft a new post by adding a
+  Five posts are published (31 dec 2026 – 1 jan 2027): `leaving-hashroot`,
+  `logwise`, `local-llms-at-2am`, `job-hunted-with-python`,
+  `logwise-v0-2-production-hardening`. Draft a new post by adding a
   file with `draft: true` and re-running — it shows up in the queue (and
   renders locally with `--preview`) until you flip it to `draft: false`.
 - The earlier cinematic trial portfolio (copied from `~/Projects/portfolio`) was

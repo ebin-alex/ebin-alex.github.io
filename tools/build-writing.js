@@ -536,6 +536,7 @@ function main() {
     const at = list.indexOf(p);
     const newer = at > 0 ? list[at - 1] : null;
     const older = at >= 0 && at < list.length - 1 ? list[at + 1] : null;
+    fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'index.html'), postPage(p, newer, older));
   }
 

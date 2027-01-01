@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-rain="on">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>logwise v0.2 — what it took to make a weekend tool production-useful — ebin.alex</title>
+  <meta name="description" content="The first release was never tested. A review turned up broken time windows, watch mode that missed ongoing outages, and an AI layer that could print a command one letter at a time. Here is what changed, why, and what is still not solved.">
+  <meta name="author" content="Ebin Alex">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#040806" id="theme-color">
+  <script>
+    // Same remembered theme + rain choice as the hub, applied before first paint.
+    (function () {
+      var root = document.documentElement;
+      try {
+        var theme = localStorage.getItem('hub-theme');
+        if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+        var rain = localStorage.getItem('hub-rain');
+        if (rain === 'on' || rain === 'off') root.setAttribute('data-rain', rain);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="canonical" href="https://ebin-alex.github.io/writing/logwise-v0-2-production-hardening/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="logwise v0.2 — what it took to make a weekend tool production-useful — ebin.alex">
+  <meta property="og:description" content="The first release was never tested. A review turned up broken time windows, watch mode that missed ongoing outages, and an AI layer that could print a command one letter at a time. Here is what changed, why, and what is still not solved.">
+  <meta property="og:url" content="https://ebin-alex.github.io/writing/logwise-v0-2-production-hardening/">
+  <meta property="og:image" content="https://ebin-alex.github.io/assets/og.png">
+  <meta property="article:published_time" content="2027-01-01">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="logwise v0.2 — what it took to make a weekend tool production-useful — ebin.alex">
+  <meta name="twitter:description" content="The first release was never tested. A review turned up broken time windows, watch mode that missed ongoing outages, and an AI layer that could print a command one letter at a time. Here is what changed, why, and what is still not solved.">
+  <meta name="twitter:image" content="https://ebin-alex.github.io/assets/og.png">
+  <link rel="alternate" type="application/rss+xml" title="notes from the night shift" href="https://ebin-alex.github.io/writing/rss.xml">
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../css/writing.css">
+</head>
+<body>
+  <canvas class="rain" id="rain-canvas" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <nav class="topnav" aria-label="Post">
+      <a href="../">← writing</a>
+      <a href="https://github.com/ebin-alex" rel="me noopener">github</a>
+    </nav>
+    <main>
+      <article>
+        <header class="post-head">
+          <p class="meta"><time datetime="2027-01-01">1 jan 2027</time> · 5 min read · <span class="tag">logwise</span> <span class="tag">python</span> <span class="tag">logs</span> <span class="tag">local-ai</span> <span class="tag">testing</span></p>
+          <h1>logwise v0.2 — what it took to make a weekend tool production-useful</h1>
+          <p class="standfirst">The first release was never tested. A review turned up broken time windows, watch mode that missed ongoing outages, and an AI layer that could print a command one letter at a time. Here is what changed, why, and what is still not solved.</p>
+        </header>
+        <div class="prose">
+<p>I shipped <a href="../logwise/">logwise</a> v0.1 without ever running it. It had a README, a roadmap, and four passing test files. What it did not have was a single end-to-end run against a real log file.</p>
+<p>So before calling it anything close to useful, I did the least glamorous thing in software: I read my own README, ran every example, and wrote down where the tool disagreed with the story I had told about it.</p>
+<h2>the README was lying</h2>
+<p>Almost every headline feature had a hole in it:</p>
+<ul><li><strong><code>--since</code> and <code>--baseline</code> did nothing for files.</strong> <code>read_file()</code> just returned the last 5,000 lines. Worse, the baseline read the exact same tail as the current window, so <code>new_error</code> could never fire — not for files, and not for journald either, because its baseline also included the present.</li><li><strong><code>spike_threshold</code> was dead config.</strong> Detection had a hardcoded <code>10</code>.</li><li><strong>Severity scoring matched substrings.</strong> <code>&quot;room service started&quot;</code> contains <code>&quot;oom&quot;</code>, so it scored as an out-of-memory event. <code>&quot;0 errors reported&quot;</code> scored as an error.</li><li><strong>Timestamps were wrong.</strong> Syslog lines were parsed as UTC instead of local time, and always with the current year — a December 31 line read on January 1 sorted into the future.</li><li><strong><code>journalctl</code> failures vanished.</strong> A permissions problem looked identical to &quot;there are no logs&quot;.</li><li><strong>The AI response was not validated.</strong> If the model returned <code>fix_commands</code> as a single string instead of a list, the output printed one command per letter. <code>&quot;needs_human&quot;: &quot;false&quot;</code> was truthy.</li><li><strong>Watch mode missed the outage you cared about.</strong> The first poll marked every fingerprint as &quot;seen&quot; and only alerted on brand-new ones. A crash loop already in progress when you started watching stayed silent forever.</li><li><strong>The test suite wrote to my real runbook.</strong> Eleven tests, not hermetic, no CI.</li></ul>
+<p>None of those were subtle design problems. They were the gap between a README and a binary that had never been executed.</p>
+<h2>what changed in v0.2</h2>
+<p>The interesting fixes were in the boring places.</p>
+<p><strong>Time windows are real now.</strong> File collection parses timestamps (ISO and syslog, local time, year rollover) and filters <code>[since, until)</code>. Baseline excludes the current window, so <code>new_error</code> means what it says. Journald is read as JSON with cursors, and its errors are surfaced with a hint about the <code>systemd-journal</code> group.</p>
+<p><strong>Detection stopped guessing.</strong> Severity uses word-boundary patterns and ignores negations like <code>no errors</code>. <code>spike_threshold</code> comes from config. Fingerprints are case-insensitive and strip ANSI codes.</p>
+<p><strong>Watch mode was rebuilt around state.</strong> Each poll re-scans the window and compares findings to the last alert state: new findings alert, findings that double <em>and</em> grow by <code>spike_threshold</code> re-alert after a cooldown, resolved ones are forgotten so a recurrence alerts again. <code>--once</code> runs a single poll for cron or a systemd timer, there is a user unit template in <code>contrib/logwise-watch@.service</code>, SIGTERM exits cleanly, and alerts are saved to the runbook. AI explanations stay opt-in (<code>--ai</code> or <code>ai_on_alert = true</code>) so polling remains cheap and deterministic by default.</p>
+<p><strong>The AI layer is on a leash.</strong> The model still only explains what heuristics found, but now:</p>
+<ul><li>failures are typed and specific: Ollama unreachable, model not pulled (with the <code>ollama pull</code> command), HTTP error, timeout, invalid JSON</li><li>every field is validated and normalized; commands are capped at four and stripped of shell noise</li><li>obvious footguns (<code>rm -rf /</code>, <code>mkfs</code>, <code>dd</code>, <code>shutdown</code>) are flagged as destructive</li><li>secrets are redacted before excerpts go into the prompt or the runbook</li><li>the prompt explicitly treats log contents as untrusted data, not instructions</li></ul>
+<p><strong>The boring infrastructure.</strong> Config moved to <code>tomllib</code> with validation and clean errors. The runbook uses XDG paths, a file lock, and 5 MB rotation. The CLI gained <code>--fail-on</code> exit codes, <code>--tail</code>, <code>--timeout</code>, structured JSON, and <code>history --limit</code>.</p>
+<h2>testing the thing</h2>
+<p>The test suite went from 11 tests to 118, all hermetic — temp directories for config and runbooks, no network, mocked journald and Ollama. CI runs ruff, the tests, and a wheel build on Python 3.11 through 3.14.</p>
+<p>The first CI run failed, naturally: a newer ruff enabled style and bugbear rules I had not run locally. Fixed the 19 findings, pinned the ruff version, pushed again, green.</p>
+<p>I also checked the paths unit tests cannot fully cover:</p>
+<ul><li>a real file with old and new lines: <code>--since &quot;1 hour ago&quot; --baseline &quot;24 hours ago&quot;</code> produced a <code>new_error</code> for the new failure only</li><li>a live watch loop: alert on the initial 10-line spike, a second alert after it grew to 25, clean exit on SIGTERM, two records in the runbook</li><li>real journald reads with cursor pagination</li></ul>
+<h2>what is still not solved</h2>
+<ul><li><strong>Baseline storage is in-memory per run.</strong> Persisting fingerprints between runs is still on the roadmap.</li><li><strong>Redaction is regex-based.</strong> Good for labelled secrets, not a guarantee against unlabelled ones.</li><li><strong>The model is still a 3B model.</strong> It is a well-read junior that can confidently invent a config path. Detection stays in Python; the model only explains.</li><li><strong>Multi-host, a bar widget, weekly digests</strong> — still roadmap items.</li></ul>
+<p>The lesson was less about the specific bugs and more about the order of operations: a README is a hypothesis until something actually executes it. The tool is still small, still stdlib-only, still local — just honest about what it does now.</p>
+<p>Install, read the code, or open an issue at <a href="https://github.com/ebin-alex/logwise" rel="noopener">github.com/ebin-alex/logwise</a>. If you want the background on why detection stays deterministic and the model only explains, read <a href="../local-llms-at-2am/">local LLMs at 2 AM</a>.</p>
+        </div>
+        <footer class="endmatter">
+          <p class="byline">written by <strong>ebin.alex</strong> — devops engineer in kochi, in. <a href="../../about/">about me</a> · <a href="../../resume.pdf" download="Ebin-Alex-Resume.pdf">resume pdf</a></p>
+          <nav class="pager" aria-label="More posts">
+            <span aria-hidden="true"></span>
+            <a href="../leaving-hashroot/" rel="next">leaving hashroot: what a 2,000-server fleet taught me <span class="dir" aria-hidden="true">→</span></a>
+          </nav>
+        </footer>
+      </article>
+    </main>
+    <footer>
+      <span class="foot-links">
+        <a href="../../">ebin.alex</a> <span class="sep" aria-hidden="true">·</span>
+        <a href="../../about/">about me</a> <span class="sep" aria-hidden="true">·</span>
+        <a href="../rss.xml">rss</a> <span class="sep" aria-hidden="true">·</span>
+        <a href="mailto:ebin.dev.mail@gmail.com">ebin.dev.mail@gmail.com</a>
+      </span>
+      <span class="switches">
+        <button type="button" class="switch amb-toggle" id="rain-toggle" role="switch" aria-checked="true" aria-label="Rain" title="Turn rain off"><span class="amb-icon" aria-hidden="true">☂</span> <span class="amb-text">rain on</span></button>
+        <span class="sep" aria-hidden="true">·</span>
+        <button type="button" class="switch amb-toggle" id="theme-toggle" role="switch" aria-checked="false" aria-label="Calm eyes — light theme" title="Switch to light mode"><span class="amb-icon" aria-hidden="true">☾</span> calm eyes</button>
+      </span>
+    </footer>
+  </div>
+
+  <script src="../../js/rain-handoff.js" defer></script>
+  <script src="../../js/rain.js" defer></script>
+  <script src="../../js/appearance.js" defer></script>
+</body>
+</html>

@@ -5,7 +5,14 @@
     <link>https://ebin-alex.github.io/writing/</link>
     <description>Writing by Ebin Alex on Linux fleets, automation, and local-first AI. Postmortems, fleet stories, and things that broke at 2 AM.</description>
     <language>en</language>
-    <lastBuildDate>Fri, 01 Jan 2027 05:06:37 GMT</lastBuildDate>
+    <lastBuildDate>Fri, 01 Jan 2027 05:55:49 GMT</lastBuildDate>
+    <item>
+      <title>logwise v0.2 — what it took to make a weekend tool production-useful</title>
+      <link>https://ebin-alex.github.io/writing/logwise-v0-2-production-hardening/</link>
+      <guid isPermaLink="true">https://ebin-alex.github.io/writing/logwise-v0-2-production-hardening/</guid>
+      <pubDate>Fri, 01 Jan 2027 00:00:00 GMT</pubDate>
+      <description>The first release was never tested. A review turned up broken time windows, watch mode that missed ongoing outages, and an AI layer that could print a command one letter at a time. Here is what changed, why, and what is still not solved.</description>
+    </item>
     <item>
       <title>leaving hashroot: what a 2,000-server fleet taught me</title>
       <link>https://ebin-alex.github.io/writing/leaving-hashroot/</link>
